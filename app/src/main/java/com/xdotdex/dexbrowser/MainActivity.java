@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.4";
+    private static final String APP_VERSION = "v1.5";
     private static final String UPDATE_API =
         "https://api.github.com/repos/XDOTDEX/dex-browser/releases/latest";
     private static final String UPDATE_APK_URL =
@@ -45,8 +45,8 @@ public class MainActivity extends Activity {
     // XML is re-served by the app with Access-Control-Allow-Origin.
     private static final String NEWS_RSS_PREFIX = "https://news.google.com/rss";
     private static final String DONATE_BINANCE_AGENTIC_WALLET_ID = "xdotdexter.ai";
-    private static final String DONATE_BSC = "0x2B8BDEc5686caAc0220632CB072a616340C1695A";
-    private static final String DONATE_SOLANA = "ACSzJzC8HhGH83a1jHGTJ82MsEQD9ne9K9zSMsjNJmPw";
+    private static final String DONATE_EVM = "0x473377E404057014c9B70DeDd743ec7188354519";
+    private static final String DONATE_SOLANA = "7svB3Cb6YVja5ZAAbeMF9J9RMDmNruApRxQvZ9jjTeFJ";
     private static final int REQ_EXPORT = 1001;
     private static final int REQ_IMPORT = 1002;
     private static final int BACKUP_VERSION = 1;
@@ -198,6 +198,16 @@ public class MainActivity extends Activity {
         {"Perplexity", "https://www.perplexity.ai/search?q=%s", "perplexity.ai"},
         {"Baidu", "https://www.baidu.com/s?wd=%s", "baidu.com"},
     };
+    // Font choices: {label, Android family ("" = original default, no
+    // custom font), homepage CSS font-family ("" = none)}. Default is
+    // selected unless the user picks another; persists as "font_choice"
+    // and is covered by settings backup (all SharedPreferences exported).
+    private static final String[][] FONTS = {
+        {"Default", "", ""},
+        {"Roboto", "sans-serif", "Roboto,Arial,sans-serif"},
+        {"Serif", "serif", "Georgia,'Times New Roman',serif"},
+        {"Monospace", "monospace", "'Courier New',monospace"},
+    };
     private String mobileUA;
     // Profiles: each record is {internalId, displayLabel}. Internal id is the
     // ProfileStore name (immutable, holds the isolated cookies/storage);
@@ -241,8 +251,26 @@ public class MainActivity extends Activity {
     private int themeFg() { return night ? 0xFFFCE4F1 : 0xFF3B174F; }
     private int themeMuted() { return night ? 0xFFD8B4E2 : 0xFF7A4A8C; }
     private int themeAccent() { return night ? 0xFFF48FB1 : 0xFFAD1457; }
-    private Typeface cursive(boolean bold) {
-        return Typeface.create("cursive", bold ? Typeface.BOLD : Typeface.NORMAL);
+    private int fontIndex() {
+        String name = prefs.getString("font_choice", "Default");
+        for (int i = 0; i < FONTS.length; i++)
+            if (FONTS[i][0].equals(name)) return i;
+        return 0;  // Default / unknown value fallback
+    }
+    private String fontName() { return FONTS[fontIndex()][0]; }
+    // UI font. Default = the phone's original default typeface (no custom
+    // font family applied at all); other choices use that family.
+    private Typeface appFont(boolean bold) {
+        int style = bold ? Typeface.BOLD : Typeface.NORMAL;
+        String family = FONTS[fontIndex()][1];
+        return family.isEmpty() ? Typeface.defaultFromStyle(style)
+                                : Typeface.create(family, style);
+    }
+    // Homepage/blocked-page CSS. Default emits no font-family, so the
+    // WebView's original default font shows.
+    private String fontCss() {
+        String css = FONTS[fontIndex()][2];
+        return css.isEmpty() ? "" : "font-family:" + css + ";";
     }
     private GradientDrawable gradientBg() {
         GradientDrawable g = new GradientDrawable(
@@ -292,8 +320,8 @@ public class MainActivity extends Activity {
         urlBar = new EditText(this);
         urlBar.setHint("Search or type URL");
         urlBar.setSingleLine(true);
-        urlBar.setTextSize(13.5f);
-        urlBar.setTypeface(cursive(false));
+        urlBar.setTextSize(14.5f);
+        urlBar.setTypeface(appFont(false));
         urlBar.setTextColor(themeFg());
         urlBar.setHintTextColor(themeMuted());
         urlBar.setPadding(dp(12), 0, dp(12), 0);
@@ -302,7 +330,7 @@ public class MainActivity extends Activity {
         urlBar.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
         urlBar.setOnEditorActionListener((v, id, e) -> { loadInput(urlBar.getText().toString()); return true; });
         urlBar.setOnFocusChangeListener((v, f) -> { if (f) urlBar.selectAll(); });
-        bar.addView(urlBar, new LinearLayout.LayoutParams(0, dp(36), 1));
+        bar.addView(urlBar, new LinearLayout.LayoutParams(0, dp(40), 1));
 
         bar.addView(toolBtn("⤴", v -> sharePage()));
         bar.addView(toolBtn("⧉", v -> copyUrl()));
@@ -326,7 +354,7 @@ public class MainActivity extends Activity {
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
         bottom.setGravity(Gravity.CENTER);
-        bottom.setPadding(dp(6), dp(2), dp(6), dp(2));
+        bottom.setPadding(dp(6), dp(3), dp(6), dp(3));
         bottom.setBackground(pillBg(night ? 0xE62A1238 : 0xE6FDEBF4,
             night ? 0x88F48FB1 : 0x88FFFFFF));
         if (Build.VERSION.SDK_INT >= 21) bottom.setElevation(dp(10));
@@ -337,18 +365,18 @@ public class MainActivity extends Activity {
         bottom.addView(navBtn("⌂", "Home", true, v -> goHome()), weight());
         bottom.addView(navBtn("↻", "Reload", false, v -> web().reload()), weight());
         bottom.addView(navBtn("＋", "New tab", false, v -> newTab(HOME)), weight());
-        bottomWrap.addView(bottom, new FrameLayout.LayoutParams(-1, dp(48)));
+        bottomWrap.addView(bottom, new FrameLayout.LayoutParams(-1, dp(60)));
         root.addView(bottomWrap);
         setContentView(root);
     }
 
     private Button toolBtn(String t, View.OnClickListener l) {
         Button b = btn(t, l);
-        b.setTextSize(15);
+        b.setTextSize(18);
         b.setPadding(0, 0, 0, 0);
         b.setBackground(pillBg(night ? 0xCC3A1D52 : 0x99FFFFFF,
             night ? 0x66F48FB1 : 0x55AD1457));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(34), dp(34));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
         lp.leftMargin = dp(5);
         b.setLayoutParams(lp);
         return b;
@@ -356,19 +384,19 @@ public class MainActivity extends Activity {
 
     // Prominent top-bar Tabs button: Flaticon tabs icon + "Tabs N",
     // opens the tab switcher. Accent-pink fill so it stands out from
-    // the plain share/copy/menu pills, but still compact (70x34dp).
+    // the plain share/copy/menu pills, but still compact (76x38dp).
     private Button tabsBtn() {
         Button b = btn("Tabs 1", v -> showTabs());
-        b.setTextSize(12.5f);
+        b.setTextSize(13.5f);
         b.setTextColor(0xFF3B174F);
         b.setPadding(dp(4), 0, dp(4), 0);
         b.setBackground(pillBg(0xFFF48FB1, 0xFFAD1457));
         Drawable icon = getResources().getDrawable(R.drawable.ic_menu_tabs);
-        icon.setBounds(0, 0, dp(16), dp(16));
+        icon.setBounds(0, 0, dp(19), dp(19));
         b.setCompoundDrawables(icon, null, null, null);
         b.setCompoundDrawablePadding(dp(3));
         b.setContentDescription("Tabs, 1 open. Tap to switch tabs.");
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(70), dp(34));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(76), dp(38));
         lp.leftMargin = dp(5);
         b.setLayoutParams(lp);
         return b;
@@ -420,22 +448,30 @@ public class MainActivity extends Activity {
 
     private Button navBtn(String icon, String label, boolean active,
                           View.OnClickListener l) {
-        Button b = btn(icon + "\n" + label, l);
-        b.setTextSize(10);
-        b.setLineSpacing(0, 0.95f);
-        b.setPadding(0, dp(2), 0, dp(2));
+        Button b = btn("", l);
+        // Bigger, easier-to-tap bottom nav: ~22sp icon over 13sp label.
+        android.text.SpannableString s =
+            new android.text.SpannableString(icon + "\n" + label);
+        s.setSpan(new android.text.style.AbsoluteSizeSpan(22, true),
+            0, icon.length(), 0);
+        s.setSpan(new android.text.style.AbsoluteSizeSpan(13, true),
+            icon.length() + 1, s.length(), 0);
+        b.setText(s);
+        b.setTextSize(13);
+        b.setLineSpacing(0, 1.0f);
+        b.setPadding(0, dp(3), 0, dp(3));
         if (active) b.setBackground(pillBg(
             night ? 0xFFAD1457 : 0xFFF48FB1, 0));
         return b;
     }
 
-    private LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, dp(42), 1); }
+    private LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, dp(54), 1); }
 
     private Button btn(String t, View.OnClickListener l) {
         Button b = new Button(this);
         b.setText(t); b.setTextSize(16); b.setOnClickListener(l);
         b.setAllCaps(false);
-        b.setTypeface(cursive(true));
+        b.setTypeface(appFont(true));
         b.setBackgroundColor(Color.TRANSPARENT);
         b.setTextColor(themeFg());
         return b;
@@ -594,7 +630,7 @@ public class MainActivity extends Activity {
             : "linear-gradient(180deg,#F8BBD9,#FBDCEC 55%,#E8DFF7)";
         String fg = night ? "#FCE4F1" : "#3B174F";
         return "<html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
-            + "<style>body{font-family:'Segoe Script','Comic Sans MS',cursive;"
+            + "<style>body{" + fontCss()
             + "background:" + bg + ";color:" + fg
             + ";text-align:center;padding:48px 24px;min-height:100vh;margin:0}"
             + "</style></head><body>"
@@ -779,7 +815,7 @@ public class MainActivity extends Activity {
             new String[]{"Wikipedia","https://en.wikipedia.org"}));
         sites.addAll(readList("shortcuts")); // user's own shortcuts
         StringBuilder sb = new StringBuilder("<html><head><meta name=viewport content='width=device-width,initial-scale=1'>")
-            .append("<style>*{box-sizing:border-box}body{font-family:'Segoe Script','Comic Sans MS',cursive;background:")
+            .append("<style>*{box-sizing:border-box}body{").append(fontCss()).append("background:")
             .append(bg).append(";color:").append(fg)
             .append(";text-align:center;padding:28px 20px 90px;margin:0;min-height:100vh}")
             .append(".logo{width:92px;height:92px;border-radius:26px;object-fit:cover;")
@@ -1398,7 +1434,7 @@ public class MainActivity extends Activity {
                 t.setPadding(dp(18), dp(11), dp(18), dp(11));
                 t.setTextColor(themeFg());
                 t.setTextSize(16);
-                t.setTypeface(cursive(false));
+                t.setTypeface(appFont(false));
                 return t;
             }
         };
@@ -1465,7 +1501,7 @@ public class MainActivity extends Activity {
                 tv.setPadding(dp(18), dp(11), dp(18), dp(11));
                 tv.setTextColor(themeFg());
                 tv.setTextSize(16);
-                tv.setTypeface(cursive(false));
+                tv.setTypeface(appFont(false));
                 return tv;
             }
         };
@@ -1474,6 +1510,37 @@ public class MainActivity extends Activity {
             .setAdapter(adapter, (d, i) -> {
                 prefs.edit().putString("search_engine", SEARCH_ENGINES[i][0]).apply();
                 toast("Search engine: " + SEARCH_ENGINES[i][0]);
+            }).setNegativeButton("Close", null).show();
+    }
+
+    private void showFontDialog() {
+        String[] names = new String[FONTS.length];
+        int cur = fontIndex();
+        for (int i = 0; i < FONTS.length; i++)
+            names[i] = (i == cur ? "\u25cf " : "\u25cb ") + FONTS[i][0]
+                + (i == 0 ? " (original)" : "");
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(
+                this, android.R.layout.simple_list_item_1, names) {
+            @Override public View getView(int pos, View convert, ViewGroup parent) {
+                TextView tv = (TextView) super.getView(pos, convert, parent);
+                tv.setPadding(dp(18), dp(11), dp(18), dp(11));
+                tv.setTextColor(themeFg());
+                tv.setTextSize(16);
+                // Preview each row in its own font; Default row = original.
+                String family = FONTS[pos][1];
+                tv.setTypeface(family.isEmpty()
+                    ? Typeface.defaultFromStyle(Typeface.NORMAL)
+                    : Typeface.create(family, Typeface.NORMAL));
+                return tv;
+            }
+        };
+        dialog().setTitle("Font \u2014 " + fontName())
+            .setIcon(R.drawable.ic_menu_settings)
+            .setAdapter(adapter, (d, i) -> {
+                if (i == fontIndex()) return;
+                prefs.edit().putString("font_choice", FONTS[i][0]).apply();
+                toast("Font: " + FONTS[i][0]);
+                saveTabs(); recreate();  // rebuild UI + homepage in new font
             }).setNegativeButton("Close", null).show();
     }
 
@@ -1496,6 +1563,7 @@ public class MainActivity extends Activity {
             "Homepage: " + homepageLabel(),
             "Search engine: " + searchEngineName(),
             (newsFeed ? "News feed: ON" : "News feed: OFF"),
+            "Font: " + fontName(),
             "Export settings", "Import settings",
             "Share page", "Copy URL", "Send feedback", "Clear data…"};
         int[] icons = {R.drawable.ic_menu_about, R.drawable.ic_menu_feedback,
@@ -1510,6 +1578,7 @@ public class MainActivity extends Activity {
             R.drawable.ic_menu_adult, R.drawable.ic_menu_antitrack,
             R.drawable.ic_menu_location, R.drawable.ic_menu_homepage,
             R.drawable.ic_menu_find, R.drawable.ic_menu_menu,
+            R.drawable.ic_menu_settings,
             R.drawable.ic_menu_export, R.drawable.ic_menu_import,
             R.drawable.ic_menu_share, R.drawable.ic_menu_share,
             R.drawable.ic_menu_feedback, R.drawable.ic_menu_clear};
@@ -1555,12 +1624,13 @@ public class MainActivity extends Activity {
                         { String u = web().getUrl();
                           if (u != null && u.startsWith("dex://home")) web().reload(); }
                         break;
-                case 20: exportSettings(); break;
-                case 21: importSettings(); break;
-                case 22: sharePage(); break;
-                case 23: copyUrl(); break;
-                case 24: showFeedback(); break;
-                case 25: showClearData(); break;
+                case 20: showFontDialog(); break;
+                case 21: exportSettings(); break;
+                case 22: importSettings(); break;
+                case 23: sharePage(); break;
+                case 24: copyUrl(); break;
+                case 25: showFeedback(); break;
+                case 26: showClearData(); break;
             }
         }).show();
     }
@@ -1605,7 +1675,7 @@ public class MainActivity extends Activity {
         t.setText(label);
         t.setTextSize(16);
         t.setTextColor(themeAccent());
-        t.setTypeface(cursive(true));
+        t.setTypeface(appFont(true));
         t.setPadding(0, dp(10), 0, dp(10));
         t.setOnClickListener(v -> newTab(url));
         return t;
@@ -1626,7 +1696,7 @@ public class MainActivity extends Activity {
         box.addView(intro);
         box.addView(donateRow("🟨 Binance Agentic Wallet ID",
             DONATE_BINANCE_AGENTIC_WALLET_ID));
-        box.addView(donateRow("🟡 BSC / BNB (BEP-20)", DONATE_BSC));
+        box.addView(donateRow("🟡 EVM", DONATE_EVM));
         box.addView(donateRow("🟣 Solana", DONATE_SOLANA));
         TextView tg = aboutLink("✈️ Telegram: @DexterBotsHub", "https://t.me/DexterBotsHub");
         box.addView(tg);
@@ -1652,7 +1722,7 @@ public class MainActivity extends Activity {
         copy.setText("⧉ Copy");
         copy.setAllCaps(false);
         copy.setTextSize(15);
-        copy.setTypeface(cursive(true));
+        copy.setTypeface(appFont(true));
         copy.setTextColor(night ? 0xFFFFFFFF : 0xFF3B174F);
         copy.setBackground(pillBg(night ? 0xFFAD1457 : 0xFFF48FB1, dp(18)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -2091,7 +2161,7 @@ public class MainActivity extends Activity {
             + "Your feedback reached the creator.");
         msg.setTextSize(20);
         msg.setTextColor(themeFg());
-        msg.setTypeface(cursive(true));
+        msg.setTypeface(appFont(true));
         msg.setGravity(Gravity.CENTER);
         msg.setPadding(dp(24), dp(12), dp(24), dp(24));
         center.addView(check);
@@ -2572,6 +2642,7 @@ public class MainActivity extends Activity {
         if (version > BACKUP_VERSION) throw new Exception("Backup is from a newer version");
 
         boolean oldNight = night;
+        String oldFont = fontName();
         SharedPreferences.Editor ed = prefs.edit();
         int prefCount = 0;
         JSONObject prefJson = root.optJSONObject("prefs");
@@ -2646,7 +2717,7 @@ public class MainActivity extends Activity {
                 + (bookmarkCount >= 0 ? ", " + bookmarkCount + " bookmarks" : "")
                 + (historyCount >= 0 ? ", " + historyCount + " history" : "");
         toast(msg);
-        if (night != oldNight) { suppressSaveTabs = true; recreate(); }  // rebuild UI colours, like the night toggle
+        if (night != oldNight || !fontName().equals(oldFont)) { suppressSaveTabs = true; recreate(); }  // rebuild UI colours/font
         else rebuildTabs();  // tabs must use the (possibly new) active profile
     }
 
