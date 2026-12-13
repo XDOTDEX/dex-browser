@@ -10,6 +10,8 @@ import android.view.*;
 import android.webkit.*;
 import android.widget.*;
 import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.util.*;
@@ -24,6 +26,12 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
+    // Keep in sync with versionName in app/build.gradle and the GitHub
+    // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
+    private static final String APP_VERSION = "v1.0";
+    private static final String UPDATE_API =
+        "https://api.github.com/repos/XDOTDEX/dex-browser/releases/latest";
+    private static final String UPDATE_DOWNLOAD_URL = "https://dexterbots.eu.cc/dex-browser/";
     private static final int REQ_EXPORT = 1001;
     private static final int REQ_IMPORT = 1002;
     private static final int BACKUP_VERSION = 1;
@@ -104,6 +112,7 @@ public class MainActivity extends Activity {
         restoreTabs();
         if (getIntent() != null && getIntent().getData() != null)
             newTab(getIntent().getDataString());
+        checkForUpdates(false);
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -144,7 +153,7 @@ public class MainActivity extends Activity {
         bottom.setGravity(Gravity.CENTER);
         bottom.addView(btn("◀", v -> { WebView w = web(); if (w.canGoBack()) w.goBack(); }), weight());
         bottom.addView(btn("▶", v -> { WebView w = web(); if (w.canGoForward()) w.goForward(); }), weight());
-        bottom.addView(btn("⌂", v -> load(HOME)), weight());
+        bottom.addView(btn("⌂", v -> goHome()), weight());
         bottom.addView(btn("↻", v -> web().reload()), weight());
         bottom.addView(btn("＋", v -> newTab(HOME)), weight());
         root.addView(bottom);
@@ -163,6 +172,7 @@ public class MainActivity extends Activity {
 
     private WebView web() { return tabs.get(current); }
 
+    @SuppressWarnings("deprecation") // setSavePassword/setSaveFormData, see below
     private WebView makeWebView() {
         WebView w = new WebView(this);
         if (profilesSupported()) {
@@ -184,6 +194,17 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        // Password / form saving: WebView (via Android Autofill on modern
+        // versions) stores saved logins inside this tab's profile, so each
+        // profile keeps its own passwords, isolated from the others.
+        // setSavePassword/setSaveFormData are deprecated no-ops on new
+        // WebViews but still honoured by older ones, so set them anyway.
+        s.setSavePassword(true);
+        s.setSaveFormData(true);
+        if (Build.VERSION.SDK_INT >= 26) {
+            w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+            w.setAutofillHints(View.AUTOFILL_HINT_USERNAME, View.AUTOFILL_HINT_PASSWORD);
+        }
         mobileUA = s.getUserAgentString();
         applyUa(s);
         if (Build.VERSION.SDK_INT >= 29) s.setForceDark(night ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
@@ -194,6 +215,7 @@ public class MainActivity extends Activity {
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
+                if (u.startsWith("dex://add-shortcut")) { showAddShortcut(); return true; }
                 if (blockAdult && isAdult(r.getUrl().getHost())) {
                     toast("🔞 Blocked by adult-content filter");
                     v.loadDataWithBaseURL(null, blockedPage(u), "text/html", "utf-8", null);
@@ -295,20 +317,162 @@ public class MainActivity extends Activity {
             + "<p>Turn it off in ☰ menu → 🔞 Block adult content.</p></body></html>";
     }
 
+    // ---------- Homepage & shortcuts ----------
+    // Custom homepage URL (empty = built-in DexBrowser shortcut home).
+    // Stored in prefs, so settings backup export/import covers it.
+    private String homepageUrl() { return prefs.getString("homepage_url", "").trim(); }
+    private void goHome() {
+        String h = homepageUrl();
+        load(h.isEmpty() ? HOME : h);
+    }
+    private String homepageLabel() {
+        String h = homepageUrl();
+        if (h.isEmpty()) return "Default";
+        String host = Uri.parse(h).getHost();
+        return host == null || host.isEmpty() ? h : host;
+    }
+    // Accept "example.com" as well as a full URL; "" if not usable.
+    private String normalizeUrl(String input) {
+        String q = input == null ? "" : input.trim();
+        if (q.isEmpty() || q.contains(" ") || !q.contains(".")) return "";
+        if (!q.startsWith("http://") && !q.startsWith("https://")) q = "https://" + q;
+        String host = Uri.parse(q).getHost();
+        return host == null || host.isEmpty() ? "" : q;
+    }
+
+    private void showHomepageDialog() {
+        String cur = homepageUrl();
+        String[] options = {
+            "✏️ Set custom homepage" + (cur.isEmpty() ? "" : "\nNow: " + cur),
+            "📌 Use current page as homepage",
+            "🏠 Reset to DexBrowser home (shortcuts)",
+            "＋ Add shortcut to home grid",
+            "🗑️ Remove a custom shortcut"};
+        new AlertDialog.Builder(this).setTitle("🏠 Homepage")
+            .setItems(options, (d, i) -> {
+                if (i == 0) showSetHomepage();
+                else if (i == 1) {
+                    String u = web().getUrl();
+                    if (u == null || u.startsWith("dex://")) toast("Open a website first");
+                    else { prefs.edit().putString("homepage_url", u).apply();
+                           toast("🏠 Homepage set: " + homepageLabel()); }
+                } else if (i == 2) {
+                    prefs.edit().remove("homepage_url").apply();
+                    toast("🏠 Homepage reset to DexBrowser home"); goHome();
+                } else if (i == 3) showAddShortcut();
+                else showRemoveShortcut();
+            })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void showSetHomepage() {
+        EditText in = new EditText(this);
+        in.setHint("example.com or https://example.com");
+        in.setText(homepageUrl());
+        in.setSingleLine(true);
+        new AlertDialog.Builder(this).setTitle("🏠 Custom homepage")
+            .setMessage("The ⌂ home button will open this website.\n"
+                + "Leave empty for the DexBrowser shortcut home.")
+            .setView(in)
+            .setPositiveButton("Save", (d, i) -> {
+                String raw = in.getText().toString().trim();
+                if (raw.isEmpty()) {
+                    prefs.edit().remove("homepage_url").apply();
+                    toast("🏠 Homepage reset to DexBrowser home"); goHome(); return;
+                }
+                String url = normalizeUrl(raw);
+                if (url.isEmpty()) { toast("Enter a valid website, e.g. example.com"); return; }
+                prefs.edit().putString("homepage_url", url).apply();
+                toast("🏠 Homepage set: " + homepageLabel()); goHome();
+            })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void showAddShortcut() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText nameIn = new EditText(this);
+        nameIn.setHint("Name (e.g. My Site)"); nameIn.setSingleLine(true);
+        EditText urlIn = new EditText(this);
+        urlIn.setHint("example.com"); urlIn.setSingleLine(true);
+        box.addView(nameIn); box.addView(urlIn);
+        new AlertDialog.Builder(this).setTitle("＋ Add shortcut")
+            .setMessage("Its original site icon (favicon) is loaded automatically.")
+            .setView(box)
+            .setPositiveButton("Add", (d, i) -> {
+                String url = normalizeUrl(urlIn.getText().toString());
+                if (url.isEmpty()) { toast("Enter a valid website, e.g. example.com"); return; }
+                String name = nameIn.getText().toString().replace("\n", " ")
+                        .replace("\t", " ").trim();
+                if (name.isEmpty()) {
+                    String host = Uri.parse(url).getHost();
+                    name = host == null ? url : host;
+                }
+                List<String[]> list = readList("shortcuts");
+                list.add(new String[]{name, url});
+                writeList("shortcuts", list);
+                toast("＋ Shortcut added: " + name);
+                String u = web().getUrl();
+                if (u != null && u.startsWith("dex://home")) web().reload();
+                else load(HOME);
+            })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void showRemoveShortcut() {
+        List<String[]> list = readList("shortcuts");
+        if (list.isEmpty()) { toast("No custom shortcuts yet"); return; }
+        String[] names = new String[list.size()];
+        for (int i = 0; i < list.size(); i++) names[i] = list.get(i)[0] + "\n" + list.get(i)[1];
+        new AlertDialog.Builder(this).setTitle("🗑️ Remove shortcut")
+            .setItems(names, (d, i) -> {
+                String removed = list.remove(i)[0];
+                writeList("shortcuts", list);
+                toast("Removed: " + removed);
+                String u = web().getUrl();
+                if (u != null && u.startsWith("dex://home")) web().reload();
+            })
+            .setNegativeButton("Cancel", null).show();
+    }
+
     private WebResourceResponse homeResponse() {
         String bg = night ? "#111" : "#fff", fg = night ? "#eee" : "#111";
-        String[][] sites = {{"Google","https://www.google.com"},{"YouTube","https://m.youtube.com"},
-            {"Telegram","https://web.telegram.org"},{"GitHub","https://github.com"},
-            {"X","https://x.com"},{"Facebook","https://m.facebook.com"},
-            {"Binance","https://www.binance.com"},{"Wikipedia","https://en.wikipedia.org"}};
+        List<String[]> sites = new ArrayList<>(Arrays.asList(
+            new String[]{"Google","https://www.google.com"},
+            new String[]{"YouTube","https://m.youtube.com"},
+            new String[]{"Telegram","https://web.telegram.org"},
+            new String[]{"GitHub","https://github.com"},
+            new String[]{"X","https://x.com"},
+            new String[]{"Facebook","https://m.facebook.com"},
+            new String[]{"Binance","https://www.binance.com"},
+            new String[]{"Wikipedia","https://en.wikipedia.org"}));
+        sites.addAll(readList("shortcuts")); // user's own shortcuts
         StringBuilder sb = new StringBuilder("<html><head><meta name=viewport content='width=device-width,initial-scale=1'>")
             .append("<style>body{font-family:sans-serif;background:").append(bg).append(";color:").append(fg)
             .append(";text-align:center;padding:24px}h1{font-size:30px}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}")
-            .append("a{color:").append(fg).append(";text-decoration:none;font-size:13px}.i{width:52px;height:52px;line-height:52px;margin:auto;border-radius:14px;background:#22c55e;color:#fff;font-size:22px;font-weight:bold}</style></head><body>")
-            .append("<h1>DexBrowser</h1><p>Fast &amp; light</p><p>👤 ").append(activeProfileLabel()).append("</p><div class=g>");
-        for (String[] s : sites)
-            sb.append("<a href='").append(s[1]).append("'><div class=i>").append(s[0].charAt(0))
-              .append("</div>").append(s[0]).append("</a>");
+            .append("a{color:").append(fg).append(";text-decoration:none;font-size:13px;word-break:break-word}")
+            .append(".i{width:52px;height:52px;line-height:52px;margin:auto;border-radius:14px;background:#22c55e;color:#fff;font-size:22px;font-weight:bold;overflow:hidden}")
+            .append(".i img{width:40px;height:40px;margin-top:6px;border-radius:8px}</style></head><body>")
+            .append("<h1>DexBrowser</h1><p>Fast &amp; light</p><p>👤 ")
+            .append(TextUtils.htmlEncode(activeProfileLabel())).append("</p><div class=g>");
+        for (String[] site : sites) {
+            String name = site[0], url = site[1];
+            String host = Uri.parse(url).getHost();
+            // Original site icon (favicon); letter tile stays as offline fallback.
+            String icon = host == null || host.isEmpty() ? ""
+                : "https://www.google.com/s2/favicons?domain=" + host + "&sz=128";
+            String letter = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase();
+            if (!letter.matches("[A-Z0-9]")) letter = "?"; // safe inside onerror JS
+            sb.append("<a href='").append(TextUtils.htmlEncode(url)).append("'><div class=i>");
+            if (!icon.isEmpty())
+                sb.append("<img src='").append(icon)
+                  .append("' alt='' onerror=\"this.parentNode.textContent='")
+                  .append(letter).append("'\">");
+            else sb.append(letter);
+            sb.append("</div>").append(TextUtils.htmlEncode(name)).append("</a>");
+        }
+        sb.append("<a href='dex://add-shortcut'><div class=i>＋</div>Add</a>");
         sb.append("</div></body></html>");
         return new WebResourceResponse("text/html", "utf-8",
                 new ByteArrayInputStream(sb.toString().getBytes()));
@@ -614,7 +778,9 @@ public class MainActivity extends Activity {
     }
 
     private void showMenu() {
-        String[] items = {"★ Add bookmark", "Bookmarks", "History", "Find in page",
+        String[] items = {"ℹ️ About",
+            "🔄 Check for updates (" + APP_VERSION + ")",
+            "★ Add bookmark", "Bookmarks", "History", "Find in page",
             (night ? "☀ Day mode" : "🌙 Night mode"),
             (desktop ? "📱 Mobile mode" : "🖥 Desktop mode"),
             (adblock ? "🛡 Ad-block: ON" : "🛡 Ad-block: OFF"),
@@ -627,49 +793,222 @@ public class MainActivity extends Activity {
             (blockAdult ? "🔞 Block adult content: ON" : "🔞 Block adult content: OFF"),
             (antiTrack ? "🕵️ Anti-tracking: ON" : "🕵️ Anti-tracking: OFF"),
             (locationOn ? "📍 Location: ON" : "📍 Location: OFF"),
+            "🏠 Homepage: " + homepageLabel(),
             "💾 Export settings", "📥 Import settings",
-            "Share page", "Clear data"};
+            "Share page", "🧹 Clear data…"};
         new AlertDialog.Builder(this).setTitle("DexBrowser").setItems(items, (d, i) -> {
             switch (i) {
-                case 0: {
+                case 0: showAbout(); break;
+                case 1: checkForUpdates(true); break;
+                case 2: {
                     String u = web().getUrl();
                     if (u != null && !u.startsWith("dex://")) {
                         List<String[]> b = readList("bookmarks");
                         b.add(0, new String[]{TextUtils.isEmpty(web().getTitle()) ? u : web().getTitle(), u});
                         writeList("bookmarks", b); toast("Bookmarked");
                     } break; }
-                case 1: showList("bookmarks", "Bookmarks"); break;
-                case 2: showList("history", "History"); break;
-                case 3: findInPage(); break;
-                case 4: night = !night; prefs.edit().putBoolean("night", night).apply(); saveTabs(); recreate(); break;
-                case 5: desktop = !desktop; prefs.edit().putBoolean("desktop", desktop).apply();
+                case 3: showList("bookmarks", "Bookmarks"); break;
+                case 4: showList("history", "History"); break;
+                case 5: findInPage(); break;
+                case 6: night = !night; prefs.edit().putBoolean("night", night).apply(); saveTabs(); recreate(); break;
+                case 7: desktop = !desktop; prefs.edit().putBoolean("desktop", desktop).apply();
                         for (WebView w : tabs) { applyUa(w.getSettings()); w.reload(); } break;
-                case 6: adblock = !adblock; prefs.edit().putBoolean("adblock", adblock).apply();
+                case 8: adblock = !adblock; prefs.edit().putBoolean("adblock", adblock).apply();
                         toast("Ad-block " + (adblock ? "ON" : "OFF")); web().reload(); break;
-                case 7: showProfiles(); break;
-                case 8: showProxyDialog(); break;
-                case 9: showDnsDialog(); break;
-                case 10: blockAdult = !blockAdult; prefs.edit().putBoolean("block_adult", blockAdult).apply();
+                case 9: showProfiles(); break;
+                case 10: showProxyDialog(); break;
+                case 11: showDnsDialog(); break;
+                case 12: blockAdult = !blockAdult; prefs.edit().putBoolean("block_adult", blockAdult).apply();
                         toast("🔞 Adult filter " + (blockAdult ? "ON — tip: AdGuard Family DNS blocks even more" : "OFF"));
                         web().reload(); break;
-                case 11: antiTrack = !antiTrack; prefs.edit().putBoolean("anti_track", antiTrack).apply();
+                case 13: antiTrack = !antiTrack; prefs.edit().putBoolean("anti_track", antiTrack).apply();
                         for (WebView w : tabs) activeCookieManager().setAcceptThirdPartyCookies(w, !antiTrack);
                         toast("🕵️ Anti-tracking " + (antiTrack ? "ON" : "OFF")); web().reload(); break;
-                case 12: locationOn = !locationOn; prefs.edit().putBoolean("location_on", locationOn).apply();
+                case 14: locationOn = !locationOn; prefs.edit().putBoolean("location_on", locationOn).apply();
                         toast("📍 Location " + (locationOn ? "ON (sites will ask)" : "OFF (all sites denied)")); break;
-                case 13: exportSettings(); break;
-                case 14: importSettings(); break;
-                case 15: {
+                case 15: showHomepageDialog(); break;
+                case 16: exportSettings(); break;
+                case 17: importSettings(); break;
+                case 18: {
                     Intent s = new Intent(Intent.ACTION_SEND); s.setType("text/plain");
                     s.putExtra(Intent.EXTRA_TEXT, web().getUrl());
                     startActivity(Intent.createChooser(s, "Share")); break; }
-                case 16: {
-                    activeCookieManager().removeAllCookies(null);
-                    activeWebStorage().deleteAllData();
-                    web().clearCache(true); web().clearHistory();
-                    writeList("history", new ArrayList<>()); toast("Data cleared"); break; }
+                case 19: showClearData(); break;
             }
         }).show();
+    }
+
+
+
+
+    // ---------- About (creator details live here, not in main menu) ----------
+    private void showAbout() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(20);
+        box.setPadding(pad, dp(8), pad, dp(4));
+        TextView info = new TextView(this);
+        info.setText("🌐 DexBrowser " + APP_VERSION + "\n"
+            + "Fast & light Android browser\n\n"
+            + "👑 Creator: Dexter\n\n"
+            + "✨ Unlimited Gmail profiles · Ad-block · Anti-tracking\n"
+            + "🌍 Custom DNS · 🌐 All proxy types · 🌙 Night mode\n"
+            + "💾 Settings backup · 🔑 Password saving per profile\n\n"
+            + "Tap a link below:");
+        info.setTextSize(15);
+        box.addView(info);
+        box.addView(aboutLink("✈️ Telegram: @DexterBotsHub", "https://t.me/DexterBotsHub"));
+        box.addView(aboutLink("🐙 GitHub: @XDOTDEX", "https://github.com/XDOTDEX"));
+        box.addView(aboutLink("🌍 Website: dexterbots.eu.cc/dex-browser",
+                "https://dexterbots.eu.cc/dex-browser/"));
+        new AlertDialog.Builder(this).setTitle("ℹ️ About DexBrowser")
+            .setView(box)
+            .setPositiveButton("🔄 Check for updates", (d, i) -> checkForUpdates(true))
+            .setNegativeButton("Close", null).show();
+    }
+
+    private TextView aboutLink(String label, String url) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(16);
+        t.setTextColor(0xFF1E88E5);
+        t.setPadding(0, dp(10), 0, dp(10));
+        t.setOnClickListener(v -> newTab(url));
+        return t;
+    }
+
+    // ---------- In-app update check ----------
+    // Checks GitHub Releases (max once/day automatically, anytime manually
+    // from the menu). Never installs silently: if a newer version exists,
+    // the user taps Download and gets the APK from the website, then
+    // installs it themselves.
+    private void checkForUpdates(boolean manual) {
+        long now = System.currentTimeMillis();
+        if (!manual && now - prefs.getLong("last_update_check", 0) < 24L * 60 * 60 * 1000)
+            return;
+        prefs.edit().putLong("last_update_check", now).apply();
+        if (manual) toast("🔄 Checking for updates…");
+        new Thread(() -> {
+            String latest = null;
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(UPDATE_API).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setRequestProperty("Accept", "application/vnd.github+json");
+                c.setRequestProperty("User-Agent", "DexBrowser/" + APP_VERSION);
+                if (c.getResponseCode() == 200) {
+                    StringBuilder sb = new StringBuilder();
+                    try (BufferedReader r = new BufferedReader(
+                            new InputStreamReader(c.getInputStream(), "UTF-8"))) {
+                        String line;
+                        while ((line = r.readLine()) != null) sb.append(line);
+                    }
+                    latest = new JSONObject(sb.toString()).optString("tag_name", "").trim();
+                }
+                c.disconnect();
+            } catch (Exception ignored) {}
+            final String tag = latest;
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (tag == null || tag.isEmpty()) {
+                    if (manual) toast("🔄 Could not check for updates (no connection?)");
+                } else if (isNewerVersion(tag, APP_VERSION)) {
+                    new AlertDialog.Builder(this)
+                        .setTitle("🔄 Update available")
+                        .setMessage("DexBrowser " + tag + " is available.\n"
+                            + "You are on " + APP_VERSION + ".\n\n"
+                            + "Tap Download to get the new version from the website, "
+                            + "then install the APK. Your profiles, logins and "
+                            + "settings stay as they are.")
+                        .setPositiveButton("⬇️ Download", (d, i) -> newTab(UPDATE_DOWNLOAD_URL))
+                        .setNegativeButton("Later", null)
+                        .show();
+                } else if (manual) {
+                    toast("✅ DexBrowser is up to date (" + APP_VERSION + ")");
+                }
+            });
+        }).start();
+    }
+
+    // Numeric dotted compare, ignoring a leading "v": v1.2 > v1.10? No —
+    // segments compare as numbers, so 1.10 > 1.2. Missing segments = 0.
+    private boolean isNewerVersion(String latest, String current) {
+        String[] a = latest.replaceFirst("^[vV]", "").split("[^0-9]+");
+        String[] b = current.replaceFirst("^[vV]", "").split("[^0-9]+");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            int x = i < a.length && !a[i].isEmpty() ? Integer.parseInt(a[i]) : 0;
+            int y = i < b.length && !b[i].isEmpty() ? Integer.parseInt(b[i]) : 0;
+            if (x != y) return x > y;
+        }
+        return false;
+    }
+
+    // ---------- Clear data (normal clear NEVER removes logins) ----------
+    // Three levels, all scoped to the active profile's tabs:
+    //  1. Cache only        — logins/cookies/passwords kept
+    //  2. Browsing data     — cache + history + form data, logins kept
+    //  3. Everything        — also cookies/storage/passwords (explicit,
+    //                         confirmed): accounts in this profile log out.
+    // Other profiles are never touched by any level.
+
+    private void showClearData() {
+        String[] options = {
+            "🧹 Clear cache only\nFrees space. Logins, cookies & passwords stay.",
+            "🗑️ Clear browsing data\nCache + history + form data. Logins & passwords stay.",
+            "⚠️ Clear everything incl. logins\nCookies, storage & passwords for profile “"
+                + activeProfileLabel() + "”. Accounts will log out."};
+        new AlertDialog.Builder(this).setTitle("🧹 Clear data")
+            .setItems(options, (d, i) -> {
+                if (i == 0) clearCacheOnly();
+                else if (i == 1) clearBrowsingData();
+                else confirmClearEverything();
+            })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void clearCacheOnly() {
+        for (WebView w : tabs) w.clearCache(true);
+        toast("🧹 Cache cleared — logins kept");
+    }
+
+    private void clearBrowsingData() {
+        for (WebView w : tabs) {
+            w.clearCache(true);
+            w.clearHistory();
+            w.clearFormData();
+        }
+        writeList("history", new ArrayList<>());
+        // Cookies, site storage and saved passwords are NOT touched,
+        // so every account/site login in this profile stays signed in.
+        toast("🗑️ Browsing data cleared — logins kept");
+    }
+
+    private void confirmClearEverything() {
+        new AlertDialog.Builder(this)
+            .setTitle("⚠️ Clear everything?")
+            .setMessage("This removes cookies, site storage, form data and saved "
+                + "passwords for profile “" + activeProfileLabel() + "” only.\n\n"
+                + "All accounts/sites in this profile will be logged out. "
+                + "Other profiles are not affected. This cannot be undone.")
+            .setPositiveButton("Clear everything", (d, i) -> clearEverything())
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void clearEverything() {
+        activeCookieManager().removeAllCookies(null);
+        activeCookieManager().flush();
+        activeWebStorage().deleteAllData();
+        for (WebView w : tabs) {
+            w.clearCache(true);
+            w.clearHistory();
+            w.clearFormData();
+            w.clearSslPreferences();
+            // Leave no logged-in page on screen (or able to re-save its
+            // session) after the wipe.
+            w.loadUrl(HOME);
+        }
+        writeList("history", new ArrayList<>());
+        toast("⚠️ Everything cleared — profile “" + activeProfileLabel() + "” logged out");
     }
 
 
