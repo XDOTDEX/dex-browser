@@ -7,7 +7,7 @@
 ### ⚡ Tiny · 🪶 Light · 🔒 Private · 👤 Unlimited Gmail profiles
 
 ![Android](https://img.shields.io/badge/Android-7.0%2B-brightgreen?style=for-the-badge&logo=android&logoColor=white)
-![APK](https://img.shields.io/badge/APK-tiny-38bdf8?style=for-the-badge)
+![APK](https://img.shields.io/badge/APK-only_~216_KB-38bdf8?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
 ![Java](https://img.shields.io/badge/Built%20with-Java-orange?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Tracking](https://img.shields.io/badge/Tracking-none-34d399?style=for-the-badge)
@@ -18,6 +18,7 @@
 Just the web — beautifully fast. 🚀
 
 </div>
+
 
 ## 📸 Premium UI
 
@@ -39,6 +40,8 @@ Just the web — beautifully fast. 🚀
 **👉 Open the website and tap the Download button there:**
 ### 🌍 https://dexterbots.eu.cc/dex-browser/
 
+🪶 **Only ~216 KB** — the APK is tiny, so it downloads in seconds.
+
 Scroll down on the website to download the APK — that is the fastest way, no login needed, even after a phone reset.
 
 > Prefer GitHub? You can also download the APK from the **Releases** section of this repository (latest release version).
@@ -50,15 +53,27 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 
 > If you reset your phone, just open the [website](https://dexterbots.eu.cc/dex-browser/) (or this repo) and download the APK again from the button above, then import your settings backup.
 
+## ✅ Google Play Protect: This app looks safe
+
+<div align="center">
+<img src="assets/play-protect-safe.png" width="340" alt="Google Play Protect — This app looks safe — DexBrowser" />
+</div>
+
+> 🛡️ Google Play Protect fully scanned DexBrowser on install and detected **no problem at all** in the app — **“This app looks safe. You can continue to install it.”** Fully safe ✅ — and we loved that Google itself confirmed it.
+>
+> 🔓 **Open source, no tricks:** no tracking, no hacking, no hidden code. All app files are open on GitHub — anyone can check every line of code in this repository.
+
+
 ## ✨ Features
 
 - ⚡ **Fast & light** — native Android + WebView, zero heavy libraries, tiny APK size, low memory use
 - 🛡 **Built-in ad-block** — blocks known ad/tracker hosts, toggle on/off in menu; less data, faster pages
 - 🔎 **Smart address bar** — type a URL or search directly (Google search)
-- 🗂 **Tabs** — multiple tabs with a simple tab switcher, new/close tab
+- 🗂 **Tabs** — prominent pink **Tabs N** button in the top bar (Flaticon tabs icon + open-tab count), tap for the tab switcher, new/close tab
 - ★ **Bookmarks** — save and open your favourite sites
 - 🕘 **History** — last 200 pages, one tap to revisit, clear anytime
-- 🌙 **Night mode** — dark UI + forced dark web pages
+- 🌸 **Premium pink theme** (default) — pink-to-lavender gradient, dark purple text, rounded glass cards, floating pill navigation, handwritten-style font
+- 🌙 **Night mode** — dark purple-pink UI + forced dark web pages
 - 🖥 **Desktop mode** — switch between mobile and desktop site view
 - 💾 **Settings backup** — export/import all settings, bookmarks and history as one JSON file; restore everything after a phone reset
 - 👤 **Unlimited profiles** — unlimited isolated containers, each with its own cookies/logins; keep unlimited Gmail/Google accounts signed in, one per profile
@@ -74,7 +89,7 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - 👆 **Long-press links** — open in new tab, copy link, or download
 - 🔑 **Password saving per profile** — saved logins/passwords stay inside their own profile, isolated from other profiles
 - 🧹 **Clear data, safely** — clear cache or browsing data **without losing logins**; only the explicit "Clear everything incl. logins" option signs accounts out
-- 🔗 **Share page** from the menu
+- 🔗 **Share page** and **⧉ Copy URL** — buttons in the compact top toolbar and in the menu; the address bar always shows the current URL
 - 📱 Opens `http/https` links from other apps
 - 🔄 **In-app updates with changelog** — DexBrowser checks for a new version on start (max once a day) and anytime via **☰ menu → 🔄 Check for updates**; the **"Update available"** dialog shows **✨ What's new / Fixed** (the release notes) so you see exactly what changed, and you can download the new version right from there
 - 💬 **Send feedback direct to the creator** — **☰ menu / ℹ️ About → 💬 Send feedback → 🚀 Send**: your message goes straight to the creator's Telegram bot from inside the app (with a 💖 thank-you animation). GitHub issue / Telegram channel fallbacks included
