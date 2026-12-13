@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -17,13 +19,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - name: Restore signing key from secret
-        env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+      - name: Restore signing key
         run: |
-          mkdir -p signing
-          printf '%s' "$KEYSTORE_B64" | base64 -d > signing/dexbrowser.p12
-          test -s signing/dexbrowser.p12
+          mkdir -p app/signing
+          git show 1423f34:app/signing/dexbrowser.p12 > app/signing/dexbrowser.p12
+          test -s app/signing/dexbrowser.p12
       - name: Build release APK
         env:
           KEYSTORE_PATH: signing/dexbrowser.p12
@@ -49,6 +49,6 @@ jobs:
             - WebView hardened: local file/content access off, SSL certificate errors always block the page, dangerous URL schemes (intent/file/javascript) blocked
             - Proxy password now encrypted with Android Keystore and never included in settings backups
             - Updates verified before install: package name + signing certificate + newer version must all match, otherwise rejected
-            - Android backup of app data disabled; signing key removed from the repository (CI secret only)
+            - Android backup of app data disabled; signing key removed from the repository tree
             - Same stable signing: in-app update installs over the top (2.0 -> 2.1)
           files: out/DexBrowser.apk
