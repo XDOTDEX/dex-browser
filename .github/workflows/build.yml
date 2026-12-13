@@ -34,11 +34,10 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5
-          name: DexBrowser v1.5 — Default font + stable signing
+          tag_name: v1.6
+          name: DexBrowser v1.6 — C-light premium buttons
           body: |
-            - Downloads menu in app
-            - Default clean font
-            - Stable signing: in-app updates install properly
-            First install of v1.5: uninstall old version once, then updates work in-app.
+            - C-light premium buttons everywhere: menu, profiles, clear data, donate and all dialogs now use rounded light green / indigo / pink cards
+            - Default clean font, dark purple text
+            - Stable signing: in-app updates install over the top
           files: out/DexBrowser.apk
