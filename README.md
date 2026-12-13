@@ -54,7 +54,9 @@ Just the web — beautifully fast. 🚀
 **👉 Open the website and tap the Download button there:**
 ### 🌍 https://dexterbots.eu.cc/dex-browser/
 
-🪶 **Only ~216 KB** — the APK is tiny, so it downloads in seconds.
+🆕 **Latest version: v1.0** — one current release, always updated.
+
+🪶 **Only ~270 KB** — the APK is tiny, so it downloads in seconds.
 
 Scroll down on the website to download the APK — that is the fastest way, no login needed, even after a phone reset.
 
@@ -68,7 +70,15 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 > If you reset your phone, just open the [website](https://dexterbots.eu.cc/dex-browser/) (or this repo) and download the APK again from the button above, then import your settings backup.
 
 
-## 🔒 Security — v2.1
+## 🆕 DexBrowser v1.0 — first public release
+
+- 🔎 **Address-bar suggestions (Chrome-style)** — while typing you get a search suggestion plus matching **bookmarks and history** with site favicons, titles and URLs; tap to open, or tap the **↖ arrow** to fill the address bar
+- 🧩 **Extensions icon in the top bar** — one tap opens **Extensions / Wallets** (replaces the old copy icon; Copy URL is still in the menu)
+- 🏠 **Homepage logo tap** now opens the **DexBrowser website**
+- 🔒 Includes the full **security update** below; same stable signing, installs over earlier test builds
+- 🧹 All earlier test builds/releases have been removed — **v1.0 is the one current version**; future updates continue from here (v1.1, v1.2…)
+
+## 🔒 Security
 
 - **Wallet requests need your tap first:** when a site asks to connect/sign, DexBrowser shows a native approval dialog with the **exact site origin**, the request and the wallet — **Allow / Cancel**, https sites only, rate-limited. Nothing auto-connects or auto-signs; even after Allow, connecting/signing happens inside the wallet app behind **your wallet password and confirmation tap**. DexBrowser never sees private keys and never fakes a signature.
 - **WebView hardened:** local file/content access off, SSL certificate errors always block the page (no "continue anyway"), dangerous URL schemes (`intent:`, `file:`, `javascript:`) blocked, WebView debugging off.
@@ -82,14 +92,14 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 
 - ⚡ **Fast & light** — native Android + WebView, zero heavy libraries, tiny APK size, low memory use
 - 🛡 **Built-in ad-block** — blocks known ad/tracker hosts, toggle on/off in menu; less data, faster pages
-- 🔎 **Smart address bar** — type a URL or search directly with your chosen search engine
+- 🔎 **Smart address bar with suggestions** — type a URL or search directly; while typing, Chrome-style suggestions show your search, bookmarks and history with favicons (tap to open, ↖ to fill)
 - 🔍 **Search engine choice** — **⚙️ settings menu → Search engine**: **Google (default), DuckDuckGo, Brave, Yahoo, Bing, Yandex, Ecosia, Startpage, Perplexity, Baidu** — saved automatically, included in settings backup, no extra APK size
 - 🔤 **Font setting** — **⚙️ settings menu → Font**: **Default (original, selected by default — no custom font)**, **Roboto**, **Serif** or **Monospace**; applies to the app UI and home page, saved automatically and included in settings backup
 - 🗂 **Tabs** — prominent pink **Tabs N** button in the top bar (Flaticon tabs icon + open-tab count), tap for the tab switcher, new/close tab
 - ★ **Bookmarks** — save and open your favourite sites
 - 🕘 **History** — last 200 pages, one tap to revisit, clear anytime
 - 🌸 **Premium pink theme** (default) — pink-to-lavender gradient, dark purple text, rounded glass cards, floating pill navigation, original default font (changeable in **⚙️ settings menu → Font**)
-- 🐸 **Frog-drive logo animation** — the homepage logo area plays a looping frog-drive video, streamed from the creator's domain (low-quality small file, **not embedded in the APK**, so the app stays tiny); the logo image shows offline / if the video cannot load; **tap the logo to open the GitHub README**
+- 🐸 **Frog-drive logo animation** — the homepage logo area plays a looping frog-drive video, streamed from the creator's domain (low-quality small file, **not embedded in the APK**, so the app stays tiny); the logo image shows offline / if the video cannot load; **tap the logo to open the DexBrowser website**
 - ↕️ **Scroll-hide top bar (Chrome-style)** — scrolling down a page hides the top URL/tab bar for more room; scrolling up or reaching the top brings it back
 - 🎨 **C-light premium buttons** — every button and dialog row (menu, profiles, clear data, donate, search engine, font, proxy, DNS, homepage, downloads, tabs, about, feedback, updates) is a rounded card cycling light green `#C8E6C9`, light indigo `#C5CAE9` and light pink `#F8BBD9`
 - 🌙 **Night mode** — dark purple-pink UI + forced dark web pages
@@ -113,7 +123,7 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - 👆 **Long-press links** — open in new tab, copy link, or download
 - 🔑 **Password saving per profile** — saved logins/passwords stay inside their own profile, isolated from other profiles
 - 🧹 **Clear data, safely** — clear cache or browsing data **without losing logins**; only the explicit "Clear everything incl. logins" option signs accounts out
-- 🔗 **Share page** and **⧉ Copy URL** — buttons in the compact top toolbar and in the menu; the address bar always shows the current URL
+- 🔗 **Share page** (top toolbar), **🧩 Extensions / Wallets** (top toolbar) and **⧉ Copy URL** (menu); the address bar always shows the current URL
 - 📱 Opens `http/https` links from other apps
 - 🔄 **In-app updates with changelog** — DexBrowser checks for a new version on start (max once a day) and anytime via **⚙️ settings menu → 🔄 Check for updates**; the **"Update available"** dialog shows **✨ What's new / Fixed** (the release notes) so you see exactly what changed, tap **⬇️ Download** and the APK downloads **inside the app** (no website), then the installer opens
 - 💖 **Donate** — a **Donation service is available inside the app** (**⚙️ settings menu / ℹ️ About → 💖 Donate**) with **Binance UID**, EVM and Solana options (Copy buttons); install DexBrowser and open it there to support the creator
