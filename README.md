@@ -35,6 +35,20 @@ Just the web — beautifully fast. 🚀
 
 **👉 https://dexterbots.eu.cc/dex-browser/** — full details, features and the fastest APK download.
 
+## ✅ Google Play Protect: This app looks safe
+
+<div align="center">
+<img src="assets/play-protect-safe.png" width="220" alt="Google Play Protect — This app looks safe — DexBrowser" />
+</div>
+
+> 🛡️ Google Play Protect fully scanned DexBrowser on install and detected **no problem at all** in the app — **“This app looks safe. You can continue to install it.”** Fully safe ✅ — and we loved that Google itself confirmed it.
+>
+> 🔓 **Open source, no tricks:** no tracking, no hacking, no hidden code. All app files are open on GitHub — anyone can check every line of code in this repository.
+
+---
+
+---
+
 ## ⬇️ Download APK
 
 **👉 Open the website and tap the Download button there:**
@@ -52,16 +66,6 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 3. Install and open — done.
 
 > If you reset your phone, just open the [website](https://dexterbots.eu.cc/dex-browser/) (or this repo) and download the APK again from the button above, then import your settings backup.
-
-## ✅ Google Play Protect: This app looks safe
-
-<div align="center">
-<img src="assets/play-protect-safe.png" width="340" alt="Google Play Protect — This app looks safe — DexBrowser" />
-</div>
-
-> 🛡️ Google Play Protect fully scanned DexBrowser on install and detected **no problem at all** in the app — **“This app looks safe. You can continue to install it.”** Fully safe ✅ — and we loved that Google itself confirmed it.
->
-> 🔓 **Open source, no tricks:** no tracking, no hacking, no hidden code. All app files are open on GitHub — anyone can check every line of code in this repository.
 
 
 ## ✨ Features
@@ -318,7 +322,7 @@ gradle assembleRelease
 ```
 
 - Package: `com.xdotdex.dexbrowser`
-- Min Android: 7.0 (API 24) · Target: Android 14 (API 34)
+- Min Android: 7.0 (API 24) · Target: Android 16 (API 36)
 - Language: Java, single-activity, one small AndroidX WebKit dependency (proxy support)
 
 
