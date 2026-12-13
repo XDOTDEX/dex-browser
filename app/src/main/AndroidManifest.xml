@@ -9,9 +9,12 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <!-- Cleartext is allowed ONLY so the browser can open plain-http
+         websites the user visits. All DexBrowser-controlled endpoints
+         (update check/download, feedback, news, frog video) are https. -->
     <application android:label="DexBrowser" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/DexTheme"
-        android:usesCleartextTraffic="true" android:allowBackup="true"
+        android:usesCleartextTraffic="true" android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:hardwareAccelerated="true">
         <activity android:name=".MainActivity" android:exported="true"
