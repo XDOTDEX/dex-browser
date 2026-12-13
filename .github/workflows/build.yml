@@ -31,9 +31,15 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0
-          name: DexBrowser v1.0
+          tag_name: v1.1
+          name: DexBrowser v1.1 — Pink theme
           body: |
-            DexBrowser v1.0 — fast & light personal browser.
+            ✨ What's new in v1.1
+            - Pink premium theme like Morphe style, floating rounded bottom bar
+            - Compact top bar, URL always shows
+            - Share + Copy URL buttons
+            - Feedback direct to creator with thanks animation
+            - Flaticon menu icons
+            🔧 Fixed: big empty top bar
             Download DexBrowser.apk below and install.
           files: out/DexBrowser.apk
