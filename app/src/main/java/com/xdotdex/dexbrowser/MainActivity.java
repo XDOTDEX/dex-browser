@@ -2120,8 +2120,12 @@ public class MainActivity extends Activity {
         File old = updateFile(fileName);
         if (old != null && old.exists()) old.delete();
         try {
-            DownloadManager.Request r =
-                new DownloadManager.Request(Uri.parse(UPDATE_APK_URL));
+            // Cache-bust with the release tag: the bare APK URL is cached
+            // by Cloudflare (max-age=14400), so without ?v=<tag> an update
+            // can download the previous version's APK and "install"
+            // successfully while the version stays unchanged.
+            DownloadManager.Request r = new DownloadManager.Request(
+                Uri.parse(UPDATE_APK_URL + "?v=" + safeTag));
             r.setMimeType("application/vnd.android.package-archive");
             r.setTitle("DexBrowser " + tag);
             r.setDescription("Downloading DexBrowser update…");
