@@ -3,7 +3,13 @@ package com.xdotdex.dexbrowser;
 import android.Manifest;
 import android.app.*;
 import android.content.*;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.net.http.SslError;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
 import android.graphics.*;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -21,7 +27,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.security.KeyStore;
+import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 import java.util.*;
 import androidx.webkit.Profile;
 import androidx.webkit.ProfileStore;
@@ -36,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v2.0";
+    private static final String APP_VERSION = "v2.1";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -325,10 +337,17 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingMediaRequest;
     private final Map<String, Bitmap> faviconCache = new HashMap<>();
     private final Set<String> faviconFetching = new HashSet<>();
+    // Wallet-request prompt guard: one native approval dialog at a time,
+    // and at most one prompt every 5 seconds, so a page cannot spam or
+    // stack wallet-open prompts.
+    private boolean walletPromptShowing;
+    private long lastWalletPromptAt;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("dex", MODE_PRIVATE);
+        WebView.setWebContentsDebuggingEnabled(false);
+        migrateProxyPassword();
         night = prefs.getBoolean("night", false);
         desktop = prefs.getBoolean("desktop", false);
         adblock = prefs.getBoolean("adblock", true);
@@ -849,6 +868,13 @@ public class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        // Security (v2.1): web content must never reach local files or
+        // content providers. File upload still works through the system
+        // file picker (onShowFileChooser), which needs none of these.
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
         // Password / form saving: WebView (via Android Autofill on modern
         // versions) stores saved logins inside this tab's profile, so each
         // profile keeps its own passwords, isolated from the others.
@@ -862,7 +888,7 @@ public class MainActivity extends Activity {
         }
         // Wallet bridge: native side of the provider shim. Global --
         // same bridge for every profile/tab.
-        w.addJavascriptInterface(new WalletBridge(), "DexWalletBridge");
+        w.addJavascriptInterface(new WalletBridge(w), "DexWalletBridge");
         // Inject the shim before page scripts where the WebView supports
         // document-start scripts; onPageStarted/Finished re-inject as a
         // fallback for older WebViews.
@@ -887,9 +913,27 @@ public class MainActivity extends Activity {
                     v.loadDataWithBaseURL(null, blockedPage(u), "text/html", "utf-8", null);
                     return true;
                 }
-                if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("dex://")) return false;
-                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception ignored) {}
+                if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("dex://")
+                        || u.startsWith("about:") || u.startsWith("blob:") || u.startsWith("data:"))
+                    return false;
+                // Scheme allowlist (v2.1): only a few harmless external
+                // schemes may leave the browser, and only on a real user
+                // tap. intent://, file://, javascript: and every unknown
+                // scheme are blocked, so a page cannot fire arbitrary
+                // app intents or reach local files.
+                String scheme = r.getUrl().getScheme();
+                if (r.hasGesture() && scheme != null
+                        && (scheme.equals("tel") || scheme.equals("mailto")
+                            || scheme.equals("sms") || scheme.equals("geo"))) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); }
+                    catch (Exception ignored) {}
+                }
                 return true;
+            }
+            @Override public void onReceivedSslError(WebView v, SslErrorHandler handler, SslError error) {
+                // Never bypass a certificate error -- no "continue anyway".
+                handler.cancel();
+                toast("\u26a0\ufe0f Blocked: this site's security certificate is not valid");
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
@@ -1970,7 +2014,7 @@ public class MainActivity extends Activity {
             int port = prefs.getInt("proxy_port", 0);
             String type = prefs.getString("proxy_type", "http");
             String user = prefs.getString("proxy_user", "").trim();
-            String pass = prefs.getString("proxy_pass", "");
+            String pass = getProxyPassword();
             String auth = "";
             if (!user.isEmpty() && (type.equals("http") || type.equals("https"))) {
                 try {
@@ -2110,7 +2154,7 @@ public class MainActivity extends Activity {
         passIn.setSingleLine(true);
         passIn.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        passIn.setText(prefs.getString("proxy_pass", ""));
+        passIn.setText(getProxyPassword());
         box.addView(passIn);
 
         TextView note = new TextView(this);
@@ -2139,7 +2183,8 @@ public class MainActivity extends Activity {
                             .putString("proxy_type", types[typeIn.getSelectedItemPosition()])
                             .putString("proxy_host", host).putInt("proxy_port", port)
                             .putString("proxy_user", userIn.getText().toString().trim())
-                            .putString("proxy_pass", passIn.getText().toString()).apply();
+                            .remove("proxy_pass")
+                            .putString("proxy_pass_enc", encryptProxyPassword(passIn.getText().toString())).apply();
                 } else {
                     int port = 0;
                     try { port = Integer.parseInt(portText); } catch (Exception ignored) {}
@@ -2147,7 +2192,8 @@ public class MainActivity extends Activity {
                             .putString("proxy_type", types[typeIn.getSelectedItemPosition()])
                             .putString("proxy_host", host).putInt("proxy_port", port)
                             .putString("proxy_user", userIn.getText().toString().trim())
-                            .putString("proxy_pass", passIn.getText().toString()).apply();
+                            .remove("proxy_pass")
+                            .putString("proxy_pass_enc", encryptProxyPassword(passIn.getText().toString())).apply();
                 }
                 applyNetwork(true);
             })
@@ -2495,17 +2541,120 @@ public class MainActivity extends Activity {
     // no default is chosen yet. No signature is ever faked -- the JS
     // side rejects with a clear message after handing off.
     private class WalletBridge {
+        // The WebView this bridge belongs to, so the request origin is
+        // read from the native side -- a URL supplied by page JavaScript
+        // is never trusted (a page could claim to be any dApp).
+        private final WebView owner;
+        WalletBridge(WebView owner) { this.owner = owner; }
+
         @JavascriptInterface
-        public void request(String method, String url) {
+        public void request(String method, String ignoredUrl) {
+            final String m = (method == null) ? ""
+                : method.replaceAll("[^A-Za-z0-9_]", "");
             runOnUiThread(() -> {
-                String target = (url != null && url.startsWith("http"))
-                    ? url : prefs.getString("wallet_last_dapp", "");
+                long now = System.currentTimeMillis();
+                if (walletPromptShowing || now - lastWalletPromptAt < 5000) return;
+                String current = owner.getUrl();
+                Uri uri = current == null ? null : Uri.parse(current);
+                // HTTPS only: a plain-http page may not ask for a wallet.
+                if (uri == null || !"https".equals(uri.getScheme())
+                        || uri.getHost() == null) {
+                    toast("\u26a0\ufe0f Wallet requests are only allowed on https sites");
+                    return;
+                }
+                String origin = "https://" + uri.getHost()
+                    + (uri.getPort() > 0 ? ":" + uri.getPort() : "");
                 int i = walletIndex();
-                if (i >= 0 && target != null && target.startsWith("http"))
-                    openInWallet(i, target);
-                else
-                    showWalletPicker();
+                String walletName = i >= 0 ? WALLETS[i][1] : "your wallet (choose next)";
+                walletPromptShowing = true;
+                lastWalletPromptAt = now;
+                // Native approval first: nothing opens, connects or signs
+                // until the user taps Allow here -- and even then the
+                // connect/sign itself happens inside the wallet app,
+                // behind the wallet's own password and confirmation tap.
+                // DexBrowser never sees keys and never fakes a signature.
+                dialog().setTitle("\ud83d\udd10 Wallet request")
+                    .setMessage(origin + " is asking to open " + walletName + ".\n\n"
+                        + "Request: " + (m.isEmpty() ? "connect" : m) + "\n"
+                        + "Site: " + origin + "\n\n"
+                        + "Allow opens the wallet app with this site. "
+                        + "Connecting/signing still needs your wallet "
+                        + "password and tap inside the wallet -- nothing "
+                        + "happens automatically.")
+                    .setPositiveButton("Allow", (d, w) -> {
+                        walletPromptShowing = false;
+                        if (i >= 0) openInWallet(i, current);
+                        else showWalletPicker();
+                    })
+                    .setNegativeButton("Cancel", (d, w) -> walletPromptShowing = false)
+                    .setOnCancelListener(d -> walletPromptShowing = false)
+                    .show();
             });
+        }
+    }
+
+    // ---------- Proxy password: encrypted at rest (Android Keystore) ----------
+    // Stored as Base64(IV || AES-GCM ciphertext) under "proxy_pass_enc";
+    // the key never leaves the Keystore. Legacy plaintext "proxy_pass"
+    // is migrated on first run and removed. The password is excluded
+    // from settings-backup export (and ignored on import).
+    private SecretKey proxyPassKey() throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (ks.containsAlias("dexbrowser_proxy_pass"))
+            return ((KeyStore.SecretKeyEntry) ks.getEntry(
+                "dexbrowser_proxy_pass", null)).getSecretKey();
+        KeyGenerator kg = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        kg.init(new KeyGenParameterSpec.Builder("dexbrowser_proxy_pass",
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .build());
+        return kg.generateKey();
+    }
+
+    private String encryptProxyPassword(String plain) {
+        if (plain == null || plain.isEmpty()) return "";
+        try {
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.ENCRYPT_MODE, proxyPassKey());
+            byte[] iv = c.getIV();
+            byte[] ct = c.doFinal(plain.getBytes("UTF-8"));
+            byte[] out = new byte[iv.length + ct.length];
+            System.arraycopy(iv, 0, out, 0, iv.length);
+            System.arraycopy(ct, 0, out, iv.length, ct.length);
+            return Base64.encodeToString(out, Base64.NO_WRAP);
+        } catch (Exception e) {
+            return ""; // never fall back to storing plaintext
+        }
+    }
+
+    private String getProxyPassword() {
+        String enc = prefs.getString("proxy_pass_enc", "");
+        if (!enc.isEmpty()) {
+            try {
+                byte[] raw = Base64.decode(enc, Base64.NO_WRAP);
+                Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(Cipher.DECRYPT_MODE, proxyPassKey(),
+                    new GCMParameterSpec(128, raw, 0, 12));
+                return new String(c.doFinal(raw, 12, raw.length - 12), "UTF-8");
+            } catch (Exception e) {
+                return "";
+            }
+        }
+        return prefs.getString("proxy_pass", "");
+    }
+
+    private void migrateProxyPassword() {
+        String legacy = prefs.getString("proxy_pass", "");
+        if (!legacy.isEmpty() && prefs.getString("proxy_pass_enc", "").isEmpty()) {
+            String enc = encryptProxyPassword(legacy);
+            if (!enc.isEmpty())
+                prefs.edit().putString("proxy_pass_enc", enc)
+                    .remove("proxy_pass").apply();
+        } else if (!legacy.isEmpty()) {
+            prefs.edit().remove("proxy_pass").apply();
         }
     }
 
@@ -2888,7 +3037,61 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Verify a downloaded update APK before the installer ever sees it:
+    // same package name, same signing certificate as the installed app,
+    // and a higher versionCode (no downgrades). Anything else is
+    // rejected, so a tampered/replaced file on the server cannot be
+    // installed as a DexBrowser update.
+    private boolean verifyUpdateApk(File apk) {
+        try {
+            PackageManager pm = getPackageManager();
+            int flags = Build.VERSION.SDK_INT >= 28
+                ? PackageManager.GET_SIGNING_CERTIFICATES
+                : PackageManager.GET_SIGNATURES;
+            PackageInfo archive = pm.getPackageArchiveInfo(
+                apk.getAbsolutePath(), flags);
+            if (archive == null || !getPackageName().equals(archive.packageName))
+                return false;
+            PackageInfo installed = pm.getPackageInfo(getPackageName(), flags);
+            long archiveCode = Build.VERSION.SDK_INT >= 28
+                ? archive.getLongVersionCode() : archive.versionCode;
+            long installedCode = Build.VERSION.SDK_INT >= 28
+                ? installed.getLongVersionCode() : installed.versionCode;
+            if (archiveCode <= installedCode) return false;
+            Set<String> archiveCerts = certHashes(archive);
+            Set<String> installedCerts = certHashes(installed);
+            return !archiveCerts.isEmpty()
+                && installedCerts.containsAll(archiveCerts);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @SuppressWarnings("deprecation") // pre-28 signatures fallback
+    private Set<String> certHashes(PackageInfo info) throws Exception {
+        Set<String> out = new HashSet<>();
+        Signature[] sigs;
+        if (Build.VERSION.SDK_INT >= 28 && info.signingInfo != null)
+            sigs = info.signingInfo.getApkContentsSigners();
+        else
+            sigs = info.signatures;
+        if (sigs == null) return out;
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        for (Signature sig : sigs) {
+            StringBuilder hex = new StringBuilder();
+            for (byte b : md.digest(sig.toByteArray()))
+                hex.append(String.format("%02x", b));
+            out.add(hex.toString());
+        }
+        return out;
+    }
+
     private void openInstaller(File apk) {
+        if (!verifyUpdateApk(apk)) {
+            prefs.edit().remove("pending_install_file").apply();
+            toast("\u26a0\ufe0f Update rejected: signature/package/version check failed");
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 26
                 && !getPackageManager().canRequestPackageInstalls()) {
             prefs.edit().putString("pending_install_file",
@@ -3501,6 +3704,10 @@ public class MainActivity extends Activity {
         // All SharedPreferences, type-tagged so values restore exactly.
         JSONObject prefJson = new JSONObject();
         for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
+            // Never export the proxy password (plaintext legacy key or
+            // Keystore-encrypted value -- the key is device-bound anyway).
+            if (e.getKey().equals("proxy_pass")
+                    || e.getKey().equals("proxy_pass_enc")) continue;
             Object v = e.getValue();
             JSONObject item = new JSONObject();
             if (v instanceof Boolean) { item.put("t", "boolean"); item.put("v", v); }
@@ -3559,6 +3766,8 @@ public class MainActivity extends Activity {
             Iterator<String> keys = prefJson.keys();
             while (keys.hasNext()) {
                 String k = keys.next();
+                if (k.equals("proxy_pass") || k.equals("proxy_pass_enc"))
+                    continue; // proxy password never travels in a backup
                 JSONObject item = prefJson.optJSONObject(k);
                 if (item == null) continue;
                 String t = item.optString("t", "string");
