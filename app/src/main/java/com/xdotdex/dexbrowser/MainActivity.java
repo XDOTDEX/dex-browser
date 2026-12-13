@@ -3,6 +3,7 @@ package com.xdotdex.dexbrowser;
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
@@ -36,6 +37,84 @@ public class MainActivity extends Activity {
     private static final int REQ_EXPORT = 1001;
     private static final int REQ_IMPORT = 1002;
     private static final int BACKUP_VERSION = 1;
+    // Channel/app logo (assets/logo.png resized to 160px WebP) for the
+    // built-in homepage; embedded so it shows offline with no request.
+    private static final String LOGO_DATA_URI =
+        "data:image/webp;base64,"
+        + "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";
     private static final String[] AD_HOSTS = {
         "doubleclick.net","googlesyndication.com","googleadservices.com","adservice.google.com",
         "amazon-adsystem.com","ads.yahoo.com","adnxs.com","criteo.com","taboola.com","outbrain.com",
@@ -189,7 +268,7 @@ public class MainActivity extends Activity {
 
         bar.addView(toolBtn("⤴", v -> sharePage()));
         bar.addView(toolBtn("⧉", v -> copyUrl()));
-        tabCount = toolBtn("1", v -> showTabs());
+        tabCount = tabsBtn();
         bar.addView(tabCount);
         bar.addView(toolBtn("☰", v -> showMenu()));
         root.addView(bar);
@@ -237,6 +316,34 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    // Prominent top-bar Tabs button: Flaticon tabs icon + "Tabs N",
+    // opens the tab switcher. Accent-pink fill so it stands out from
+    // the plain share/copy/menu pills, but still compact (70x34dp).
+    private Button tabsBtn() {
+        Button b = btn("Tabs 1", v -> showTabs());
+        b.setTextSize(12.5f);
+        b.setTextColor(0xFF3B174F);
+        b.setPadding(dp(4), 0, dp(4), 0);
+        b.setBackground(pillBg(0xFFF48FB1, 0xFFAD1457));
+        Drawable icon = getResources().getDrawable(R.drawable.ic_menu_tabs);
+        icon.setBounds(0, 0, dp(16), dp(16));
+        b.setCompoundDrawables(icon, null, null, null);
+        b.setCompoundDrawablePadding(dp(3));
+        b.setContentDescription("Tabs, 1 open. Tap to switch tabs.");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(70), dp(34));
+        lp.leftMargin = dp(5);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void updateTabButton() {
+        if (tabCount == null) return;
+        int n = Math.max(1, tabs.size());
+        tabCount.setText("Tabs " + n);
+        tabCount.setContentDescription(
+            "Tabs, " + n + " open. Tap to switch tabs.");
+    }
+
     private String currentUrl() {
         String u = tabs.isEmpty() ? null : web().getUrl();
         if (u == null || u.startsWith("dex://")) {
@@ -275,8 +382,7 @@ public class MainActivity extends Activity {
 
     private Button navBtn(String icon, String label, boolean active,
                           View.OnClickListener l) {
-        Button b = btn(icon + "
-" + label, l);
+        Button b = btn(icon + "\n" + label, l);
         b.setTextSize(10);
         b.setLineSpacing(0, 0.95f);
         b.setPadding(0, dp(2), 0, dp(2));
@@ -598,7 +704,10 @@ public class MainActivity extends Activity {
             .append("<style>*{box-sizing:border-box}body{font-family:'Segoe Script','Comic Sans MS',cursive;background:")
             .append(bg).append(";color:").append(fg)
             .append(";text-align:center;padding:28px 20px 90px;margin:0;min-height:100vh}")
-            .append("h1{font-size:38px;margin:8px 0 2px;letter-spacing:.5px}")
+            .append(".logo{width:92px;height:92px;border-radius:26px;object-fit:cover;")
+            .append("border:2px solid rgba(255,255,255,.85);")
+            .append("box-shadow:0 14px 34px rgba(173,20,87,.28)}")
+            .append("h1{font-size:38px;margin:10px 0 2px;letter-spacing:.5px}")
             .append(".sub{color:").append(muted).append(";margin:0 0 14px;font-size:17px}")
             .append(".profile{display:inline-block;background:").append(card)
             .append(";border:1px solid rgba(255,255,255,.75);border-radius:999px;")
@@ -614,6 +723,8 @@ public class MainActivity extends Activity {
             .append(tile).append(";color:#fff;font-size:23px;font-weight:bold;overflow:hidden;")
             .append("box-shadow:inset 0 1px 0 rgba(255,255,255,.65)}")
             .append(".i img{width:42px;height:42px;margin-top:6px;border-radius:10px}</style></head><body>")
+            .append("<img class=logo src='").append(LOGO_DATA_URI)
+            .append("' alt='DexBrowser logo'>")
             .append("<h1>DexBrowser</h1><p class=sub>Fast &amp; light</p>")
             .append("<div class=profile>👤 ")
             .append(TextUtils.htmlEncode(activeProfileLabel())).append("</div><div class=g>");
@@ -650,7 +761,7 @@ public class MainActivity extends Activity {
     private void showCurrent() {
         container.removeAllViews();
         container.addView(web(), new FrameLayout.LayoutParams(-1, -1));
-        tabCount.setText(String.valueOf(tabs.size()));
+        updateTabButton();
         urlBar.clearFocus();
         syncUrlBar(web(), web().getUrl());
     }
