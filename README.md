@@ -76,7 +76,9 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - 🧹 **Clear data, safely** — clear cache or browsing data **without losing logins**; only the explicit "Clear everything incl. logins" option signs accounts out
 - 🔗 **Share page** from the menu
 - 📱 Opens `http/https` links from other apps
-- 🔄 **In-app updates** — DexBrowser checks for a new version on start (max once a day) and anytime via **☰ menu → 🔄 Check for updates**; if an update is available you get a notification inside the app and can download the new version right from there
+- 🔄 **In-app updates with changelog** — DexBrowser checks for a new version on start (max once a day) and anytime via **☰ menu → 🔄 Check for updates**; the **"Update available"** dialog shows **✨ What's new / Fixed** (the release notes) so you see exactly what changed, and you can download the new version right from there
+- 💬 **Send feedback direct to the creator** — **☰ menu / ℹ️ About → 💬 Send feedback → 🚀 Send**: your message goes straight to the creator's Telegram bot from inside the app (with a 💖 thank-you animation). GitHub issue / Telegram channel fallbacks included
+- 🎨 **Flaticon menu icons** — the ☰ menu and dialogs use real icons from [Flaticon](https://www.flaticon.com/) instead of emoji (credit below)
 - ℹ️ **About** — single option at the very top of the ☰ menu; opens app/version, creator **Dexter**, tappable Telegram **[@DexterBotsHub](https://t.me/DexterBotsHub)**, GitHub **[@XDOTDEX](https://github.com/XDOTDEX)**, website and feature summary
 
 ## 🔄 Updates & 👑 Creator
@@ -84,7 +86,9 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 **Updating DexBrowser:** the app checks GitHub Releases for a newer version
 automatically on start (at most once per day), or check anytime yourself via
 **☰ menu → 🔄 Check for updates**. If a new version is out, an
-**"Update available"** dialog appears inside the app — tap **⬇️ Download** and
+**"Update available"** dialog appears inside the app showing the release
+notes under **✨ What's new / Fixed**, so you can see what was updated and
+what was fixed before installing. Tap **⬇️ Download** and
 it opens the [DexBrowser website](https://dexterbots.eu.cc/dex-browser/) where
 you download the latest APK and install it. Nothing is ever installed
 silently, and your profiles, logins and settings stay untouched. If you're
@@ -96,6 +100,14 @@ and these tappable links:
 
 - ✈️ Telegram channel: **[@DexterBotsHub](https://t.me/DexterBotsHub)** — bots & services, updates and support
 - 🐙 GitHub: **[@XDOTDEX](https://github.com/XDOTDEX)** — source code and releases
+
+**Feedback & bug reports:** found a problem, or want a feature? Open
+**☰ menu → 💬 Send feedback** (also in **ℹ️ About**), write what happened, then
+tap **🚀 Send** — it goes **directly to the creator** from inside the app
+(app version + device auto-added, no account needed) and you get a 💖
+thank-you animation. Prefer public? **🐙 GitHub issue** opens a prefilled
+issue, or **✈️ Telegram** copies your text and opens the
+[@DexterBotsHub](https://t.me/DexterBotsHub) channel to paste.
 
 ## 👤 Profiles — unlimited Gmail accounts
 
@@ -251,6 +263,26 @@ gradle assembleRelease
 - Package: `com.xdotdex.dexbrowser`
 - Min Android: 7.0 (API 24) · Target: Android 14 (API 34)
 - Language: Java, single-activity, one small AndroidX WebKit dependency (proxy support)
+
+
+## 🎨 Icon credits
+
+Menu/dialog icons are free icons from **[Flaticon](https://www.flaticon.com/)**
+(CDN preview PNGs, `cdn-icons-png.flaticon.com`), used under the Flaticon
+free licence with attribution:
+
+> Icons designed by **Flaticon / Freepik** from [www.flaticon.com](https://www.flaticon.com/)
+
+Flaticon icon IDs used: 157933 (About), 25429 (update), 1828884 (bookmark
+star), 17752474 (bookmarks), 2784459 (history), 54481 (find), 250726 (night),
+869869 (day), 3474360 (desktop), 545245 (mobile), 263148 (ad-block shield),
+681494 (profiles), 2103633 (proxy), 3178162 (DNS globe), 1828843 (adult
+block), 709612 (anti-tracking eye), 4301013 (location), 1946436 (homepage),
+126477 (export), 2989976 (import), 1358023 (share), 1380338 (feedback),
+484662 (clear data), 2976213 (tabs), 3524636 (settings), 2976215 (menu),
+3064197 (privacy lock). The same credit is shown in the app under
+**☰ menu → About**. Shortcut tiles keep each site's official favicon, and the
+app/launcher logo is Dexter's own channel picture — neither is from Flaticon.
 
 ## 📌 Note
 
