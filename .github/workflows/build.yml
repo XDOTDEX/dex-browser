@@ -34,15 +34,16 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.9
-          name: DexBrowser v1.9 — top bar fix
+          tag_name: v2.0
+          name: DexBrowser v2.0 — wallet bridge, camera, mic, back button & fullscreen video
           body: |
-            - Frog-drive looping animation in the homepage logo area (streamed, not in the APK)
-            - Top bar sits fully below the status bar (Android 16 edge-to-edge inset fix)
-            - Top bar hides only while scrolling down; shows again when scrolling stops, scrolls up, or at top
-            - Tap the homepage logo to open the GitHub README
-            - Settings gear icon in the top bar (same menu)
-            - Donate: Binance UID with Copy button (EVM/Solana kept)
-            - C-light premium buttons, default clean font
-            - Stable signing: in-app updates install over the top
+            - Extensions / Wallets: custom wallet bridge for Binance, MetaMask, Keeper (Tonkeeper), OKX, Bitget and Phantom -- one global bridge for every profile, default wallet remembered, dApp opens inside the wallet app via official deep link for smooth connect/sign/payment
+            - Camera & microphone: sites ask per origin (Allow/Deny), then Android permission, then live camera/mic works
+            - Phone back button: fullscreen, then website history, then close tab, then home; at the home page, first back shows the DexBrowser icon with "Double back to close DexBrowser", second back within 2 seconds exits
+            - Predictive back support (Android 13+)
+            - Fullscreen video: Telegram/web videos play in-app, true fullscreen with bars hidden; back exits fullscreen first
+            - window.open popups open as proper new tabs
+            - File/video upload, notification permission, settings gear, Binance UID donate
+            - No new permissions, no protected-media/DRM
+            - Stable signing: in-app updates install over the top (1.9 -> 2.0 in-app)
           files: out/DexBrowser.apk
