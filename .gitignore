@@ -4,3 +4,9 @@ app/build/
 local.properties
 *.iml
 .idea/
+
+# Signing key must never be committed (CI decodes KEYSTORE_B64 secret)
+signing/
+*.p12
+*.keystore
+*.jks

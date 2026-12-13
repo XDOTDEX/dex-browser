@@ -68,6 +68,16 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 > If you reset your phone, just open the [website](https://dexterbots.eu.cc/dex-browser/) (or this repo) and download the APK again from the button above, then import your settings backup.
 
 
+## 🔒 Security — v2.1
+
+- **Wallet requests need your tap first:** when a site asks to connect/sign, DexBrowser shows a native approval dialog with the **exact site origin**, the request and the wallet — **Allow / Cancel**, https sites only, rate-limited. Nothing auto-connects or auto-signs; even after Allow, connecting/signing happens inside the wallet app behind **your wallet password and confirmation tap**. DexBrowser never sees private keys and never fakes a signature.
+- **WebView hardened:** local file/content access off, SSL certificate errors always block the page (no "continue anyway"), dangerous URL schemes (`intent:`, `file:`, `javascript:`) blocked, WebView debugging off.
+- **Proxy password encrypted** with Android Keystore (AES-GCM), migrated from plaintext, and **never included in settings backups**.
+- **Updates verified before install:** package name, signing certificate and a newer version must all match the installed app, otherwise the update is rejected.
+- **No app-data backup** (`allowBackup=false`); the **signing key is not in this repository** (CI secret only). Cleartext traffic is allowed only so plain-http websites you visit can open — every DexBrowser-controlled endpoint (updates, feedback, news) is https.
+
+---
+
 ## ✨ Features
 
 - ⚡ **Fast & light** — native Android + WebView, zero heavy libraries, tiny APK size, low memory use
