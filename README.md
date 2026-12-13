@@ -5,6 +5,7 @@
 # 🌐 DexBrowser — Fast & Light ✨
 
 <img src="https://dexterbots.eu.cc/files/animated-text.svg" width="640" alt="Tiny · Light · Private · Unlimited Profiles" />
+<img src="https://dexterbots.eu.cc/files/motto.svg" width="520" alt="Built alone. Rising daily. · No job. Just systems. · Small start. Orbit dreams. · They doubted. I built." />
 
 ![Android](https://img.shields.io/badge/Android-7.0%2B-brightgreen?style=for-the-badge&logo=android&logoColor=white)
 ![APK](https://img.shields.io/badge/APK-only_~216_KB-38bdf8?style=for-the-badge)
