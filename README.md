@@ -68,7 +68,8 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 
 - ⚡ **Fast & light** — native Android + WebView, zero heavy libraries, tiny APK size, low memory use
 - 🛡 **Built-in ad-block** — blocks known ad/tracker hosts, toggle on/off in menu; less data, faster pages
-- 🔎 **Smart address bar** — type a URL or search directly (Google search)
+- 🔎 **Smart address bar** — type a URL or search directly with your chosen search engine
+- 🔍 **Search engine choice** — **☰ menu → Search engine**: **Google (default), DuckDuckGo, Brave, Yahoo, Bing, Yandex, Ecosia, Startpage, Perplexity, Baidu** — saved automatically, included in settings backup, no extra APK size
 - 🗂 **Tabs** — prominent pink **Tabs N** button in the top bar (Flaticon tabs icon + open-tab count), tap for the tab switcher, new/close tab
 - ★ **Bookmarks** — save and open your favourite sites
 - 🕘 **History** — last 200 pages, one tap to revisit, clear anytime
@@ -91,7 +92,8 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - 🧹 **Clear data, safely** — clear cache or browsing data **without losing logins**; only the explicit "Clear everything incl. logins" option signs accounts out
 - 🔗 **Share page** and **⧉ Copy URL** — buttons in the compact top toolbar and in the menu; the address bar always shows the current URL
 - 📱 Opens `http/https` links from other apps
-- 🔄 **In-app updates with changelog** — DexBrowser checks for a new version on start (max once a day) and anytime via **☰ menu → 🔄 Check for updates**; the **"Update available"** dialog shows **✨ What's new / Fixed** (the release notes) so you see exactly what changed, and you can download the new version right from there
+- 🔄 **In-app updates with changelog** — DexBrowser checks for a new version on start (max once a day) and anytime via **☰ menu → 🔄 Check for updates**; the **"Update available"** dialog shows **✨ What's new / Fixed** (the release notes) so you see exactly what changed, tap **⬇️ Download** and the APK downloads **inside the app** (no website), then the installer opens
+- 💖 **Donate** — **☰ menu / ℹ️ About → 💖 Donate**: tap **⧉ Copy** and support the creator (Binance Agentic Wallet ID, BSC/BNB + Solana, below)
 - 💬 **Send feedback direct to the creator** — **☰ menu / ℹ️ About → 💬 Send feedback → 🚀 Send**: your message goes straight to the creator's Telegram bot from inside the app (with a 💖 thank-you animation). GitHub issue / Telegram channel fallbacks included
 - 🎨 **Flaticon menu icons** — the ☰ menu and dialogs use real icons from [Flaticon](https://www.flaticon.com/) instead of emoji (credit below)
 - ℹ️ **About** — single option at the very top of the ☰ menu; opens app/version, creator **Dexter**, tappable Telegram **[@DexterBotsHub](https://t.me/DexterBotsHub)**, GitHub **[@XDOTDEX](https://github.com/XDOTDEX)**, website and feature summary
@@ -103,10 +105,13 @@ automatically on start (at most once per day), or check anytime yourself via
 **☰ menu → 🔄 Check for updates**. If a new version is out, an
 **"Update available"** dialog appears inside the app showing the release
 notes under **✨ What's new / Fixed**, so you can see what was updated and
-what was fixed before installing. Tap **⬇️ Download** and
-it opens the [DexBrowser website](https://dexterbots.eu.cc/dex-browser/) where
-you download the latest APK and install it. Nothing is ever installed
-silently, and your profiles, logins and settings stay untouched. If you're
+what was fixed before installing. Tap **⬇️ Download** and the
+APK downloads **inside DexBrowser** via Android DownloadManager (progress
+toasts + notification, no website visit), then the system installer opens
+automatically for your confirmation. The first time, Android may ask you to
+allow DexBrowser to install updates — allow it and come back, the installer
+opens. Nothing is ever installed silently, and your profiles, logins and
+settings stay untouched. If you're
 already on the latest version, a manual check simply says so.
 
 **Creator:** DexBrowser is made by **👑 Dexter**. Tap **ℹ️ About** at the very
@@ -123,6 +128,20 @@ tap **🚀 Send** — it goes **directly to the creator** from inside the app
 thank-you animation. Prefer public? **🐙 GitHub issue** opens a prefilled
 issue, or **✈️ Telegram** copies your text and opens the
 [@DexterBotsHub](https://t.me/DexterBotsHub) channel to paste.
+
+## 💖 Donate
+
+DexBrowser is **free and open source**. If it helps you, a small donation
+keeps it growing — thank you! 💖 In the app: **☰ menu / ℹ️ About → 💖 Donate**,
+then tap **⧉ Copy** under an option.
+
+- 🟨 **Binance Agentic Wallet ID:** `xdotdexter.ai`
+- 🟡 **BSC / BNB (BEP-20):** `0x2B8BDEc5686caAc0220632CB072a616340C1695A`
+- 🟣 **Solana:** `ACSzJzC8HhGH83a1jHGTJ82MsEQD9ne9K9zSMsjNJmPw`
+- ✈️ **Telegram:** [@DexterBotsHub](https://t.me/DexterBotsHub)
+
+> ⚠️ Always double-check the network before sending — BSC/BNB address for
+> BSC (BEP-20) only, Solana address for Solana only.
 
 ## 👤 Profiles — unlimited Gmail accounts
 
@@ -165,6 +184,15 @@ If you're offline, a simple letter tile shows until the icon can load.
 
 Your homepage and custom shortcuts are saved automatically and included in
 settings backup export/import.
+
+## 🔍 Search engine
+
+Pick which engine the address bar searches with — **☰ menu → Search engine**.
+In order: **Google (default), DuckDuckGo, Brave, Yahoo, Bing, Yandex,
+Ecosia, Startpage, Perplexity, Baidu**. Your choice is saved automatically,
+applies to the next address-bar search, and is included in settings backup
+export/import. Choosing an engine does not change the APK size — these are
+just search links inside the app.
 
 ## 🌐 Proxy
 
@@ -244,7 +272,7 @@ managed in that service's own settings).
 
 ## 💾 Backup & Restore
 
-Export all your settings (proxy, DNS, privacy toggles, night/desktop mode, ad-block, custom homepage and shortcuts), bookmarks and
+Export all your settings (proxy, DNS, privacy toggles, night/desktop mode, ad-block, custom homepage, shortcuts and search engine), bookmarks and
 history into one small JSON file, and import it back anytime — perfect after a
 phone reset or on a new phone.
 
