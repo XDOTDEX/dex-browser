@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.9";
+    private static final String APP_VERSION = "v2.0";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -56,10 +56,82 @@ public class MainActivity extends Activity {
     private static final String DONATE_BINANCE_UID = "953921117";
     private static final String DONATE_EVM = "0x473377E404057014c9B70DeDd743ec7188354519";
     private static final String DONATE_SOLANA = "7svB3Cb6YVja5ZAAbeMF9J9RMDmNruApRxQvZ9jjTeFJ";
+
+    // Custom wallet bridge (NOT Chrome extensions): the six wallets live
+    // in ONE global/default place. Every profile uses the same main
+    // bridge and the same remembered default wallet -- no per-profile
+    // separation. Opening a wallet hands the current dApp URL to that
+    // wallet app (official deep link) so connect/sign/payment happen
+    // inside the wallet's own browser, where they work properly.
+    // {id, name, chains, android package, official download/web page}
+    private static final String[][] WALLETS = {
+        {"binance", "Binance Wallet", "BNB Chain \u00b7 EVM \u00b7 Solana \u00b7 TON",
+         "com.binance.dev", "https://www.binance.com/en/download"},
+        {"metamask", "MetaMask", "Ethereum \u00b7 BNB Chain \u00b7 EVM",
+         "io.metamask", "https://metamask.io/download/"},
+        {"keeper", "Keeper (Tonkeeper)", "TON \u00b7 EVM \u00b7 Solana",
+         "com.ton_keeper", "https://keeperwallet.com/"},
+        {"okx", "OKX Wallet", "EVM \u00b7 Solana \u00b7 TON \u00b7 BTC",
+         "com.okinc.okex.gp", "https://www.okx.com/download"},
+        {"bitget", "Bitget Wallet", "EVM \u00b7 Solana \u00b7 TON \u00b7 TRON",
+         "com.bitkeep.wallet", "https://web3.bitget.com/en/wallet-download"},
+        {"phantom", "Phantom", "Solana \u00b7 Ethereum \u00b7 EVM",
+         "app.phantom", "https://phantom.app/download"},
+    };
+    // Provider shim injected at document start (and re-injected on page
+    // start/finish) so dApps detect a wallet provider early instead of
+    // "no wallet found". Honest by design: it never fakes an account or
+    // signature. Connect/sign requests are queued one at a time, open
+    // the chosen wallet app with this page, then reject with a clear
+    // message because a signature cannot return into this page -- the
+    // user finishes inside the wallet browser. Read-only chain info is
+    // answered locally (BNB Chain default).
+    private static final String WALLET_SHIM_JS =
+        "(function(){if(window.__dexWallet)return;window.__dexWallet=1;"
+        + "var q=Promise.resolve();"
+        + "function go(method){q=q.then(function(){return new Promise(function(res,rej){"
+        + "try{if(window.DexWalletBridge)DexWalletBridge.request(method,location.href);}catch(e){}"
+        + "setTimeout(function(){var e=new Error('DexBrowser opened your wallet app with this dApp. "
+        + "Connect/sign there -- a signature cannot return to this page.');e.code=4001;rej(e);},1500);"
+        + "});});return q;}"
+        + "var listeners={};"
+        + "var eth={isDexBrowser:true,isMetaMask:false,chainId:'0x38',networkVersion:'56',selectedAddress:null,"
+        + "on:function(ev,cb){(listeners[ev]=listeners[ev]||[]).push(cb);return eth;},"
+        + "removeListener:function(ev,cb){var a=listeners[ev]||[];var i=a.indexOf(cb);if(i>=0)a.splice(i,1);return eth;},"
+        + "request:function(args){var m=(args&&args.method)||'';"
+        + "if(m==='eth_chainId')return Promise.resolve('0x38');"
+        + "if(m==='net_version')return Promise.resolve('56');"
+        + "if(m==='eth_accounts'||m==='wallet_getPermissions')return Promise.resolve([]);"
+        + "if(m==='eth_coinbase')return Promise.resolve(null);"
+        + "return go(m);},"
+        + "enable:function(){return go('eth_requestAccounts');},"
+        + "send:function(m){return eth.request(typeof m==='string'?{method:m}:m);},"
+        + "sendAsync:function(p,cb){eth.request(p).then(function(r){cb(null,{id:p.id,jsonrpc:'2.0',result:r});},"
+        + "function(e){cb(e);});}};"
+        + "if(!window.ethereum)window.ethereum=eth;"
+        + "window.okxwallet=window.okxwallet||eth;"
+        + "window.bitkeep=window.bitkeep||{ethereum:eth};"
+        + "var sol={isDexBrowser:true,isPhantom:false,publicKey:null,isConnected:false,"
+        + "on:function(){return sol;},removeListener:function(){return sol;},"
+        + "connect:function(){return go('solana_connect');},"
+        + "disconnect:function(){return Promise.resolve();},"
+        + "signTransaction:function(){return go('solana_signTransaction');},"
+        + "signAllTransactions:function(){return go('solana_signAllTransactions');},"
+        + "signMessage:function(){return go('solana_signMessage');},"
+        + "signAndSendTransaction:function(){return go('solana_signAndSendTransaction');}};"
+        + "if(!window.solana)window.solana=sol;"
+        + "window.phantom=window.phantom||{solana:sol};"
+        + "try{var info={uuid:'dexbrowser-wallet-bridge',name:'DexBrowser Wallet',"
+        + "icon:'',rdns:'com.xdotdex.dexbrowser'};"
+        + "var announce=function(){window.dispatchEvent(new CustomEvent('eip6963:announceProvider',"
+        + "{detail:Object.freeze({info:info,provider:eth})}));};"
+        + "window.addEventListener('eip6963:requestProvider',announce);announce();}catch(e){}"
+        + "})();";
     private static final int REQ_EXPORT = 1001;
     private static final int REQ_IMPORT = 1002;
     private static final int REQ_NOTIFICATIONS = 1003;
     private static final int REQ_FILE_CHOOSER = 1004;
+    private static final int REQ_MEDIA = 1005;
     private static final int BACKUP_VERSION = 1;
     // Channel/app logo (assets/logo.png resized to 160px WebP) for the
     // built-in homepage; embedded so it shows offline with no request.
@@ -150,7 +222,15 @@ public class MainActivity extends Activity {
     private final List<WebView> tabs = new ArrayList<>();
     private int current = 0;
     private FrameLayout container;
+    private LinearLayout rootView;
+    private FrameLayout bottomWrap;
     private LinearLayout topBar;
+    // Fullscreen web video (Telegram / any site): the WebView hands us a
+    // custom view; we show it over the page with every bar hidden.
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+    private long lastRootBackAt;
+    private int prevOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     private boolean topBarShown = true;
     private int topBarScrollAccum;
     private android.animation.ValueAnimator topBarAnimator;
@@ -240,6 +320,9 @@ public class MainActivity extends Activity {
     // answered exactly once (chosen Uris, or null on cancel) or the page's
     // file input stays stuck.
     private ValueCallback<Uri[]> fileChooserCallback;
+    // Pending website camera/mic request waiting on the Android runtime
+    // permission dialog; granted/denied exactly once in the result.
+    private PermissionRequest pendingMediaRequest;
     private final Map<String, Bitmap> faviconCache = new HashMap<>();
     private final Set<String> faviconFetching = new HashSet<>();
 
@@ -261,6 +344,7 @@ public class MainActivity extends Activity {
         if (getIntent() != null && getIntent().getData() != null)
             newTab(getIntent().getDataString());
         registerUpdateReceiver();
+        registerPredictiveBack();
         requestNotificationPermission();
         checkForUpdates(false);
     }
@@ -436,6 +520,7 @@ public class MainActivity extends Activity {
 
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
+        rootView = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(gradientBg());
         // Android 15/16 (targetSdk 36) is edge-to-edge: without this the
@@ -452,7 +537,8 @@ public class MainActivity extends Activity {
                 top = insets.getSystemWindowInsetTop();
                 bottom = insets.getSystemWindowInsetBottom();
             }
-            v.setPadding(0, top, 0, bottom);
+            if (customView != null) v.setPadding(0, 0, 0, 0);
+            else v.setPadding(0, top, 0, bottom);
             return insets;
         });
         if (getWindow() != null) {
@@ -503,7 +589,7 @@ public class MainActivity extends Activity {
         root.addView(container, new LinearLayout.LayoutParams(-1, 0, 1));
 
         // Floating glass pill bottom navigation (Morphe-style).
-        FrameLayout bottomWrap = new FrameLayout(this);
+        bottomWrap = new FrameLayout(this);
         bottomWrap.setPadding(dp(10), dp(3), dp(10), dp(6));
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
@@ -759,7 +845,8 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
-        s.setSupportMultipleWindows(false);
+        s.setSupportMultipleWindows(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         // Password / form saving: WebView (via Android Autofill on modern
@@ -773,6 +860,17 @@ public class MainActivity extends Activity {
             w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
             w.setAutofillHints(View.AUTOFILL_HINT_USERNAME, View.AUTOFILL_HINT_PASSWORD);
         }
+        // Wallet bridge: native side of the provider shim. Global --
+        // same bridge for every profile/tab.
+        w.addJavascriptInterface(new WalletBridge(), "DexWalletBridge");
+        // Inject the shim before page scripts where the WebView supports
+        // document-start scripts; onPageStarted/Finished re-inject as a
+        // fallback for older WebViews.
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+                WebViewCompat.addDocumentStartJavaScript(w, WALLET_SHIM_JS,
+                    Collections.singleton("*"));
+        } catch (Exception ignored) {}
         mobileUA = s.getUserAgentString();
         applyUa(s);
         if (Build.VERSION.SDK_INT >= 29) s.setForceDark(night ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
@@ -809,6 +907,7 @@ public class MainActivity extends Activity {
                 return null;
             }
             @Override public void onPageStarted(WebView v, String u, Bitmap favicon) {
+                if (u != null && u.startsWith("http")) v.evaluateJavascript(WALLET_SHIM_JS, null);
                 syncUrlBar(v, u);
                 if (!tabs.isEmpty() && v == web()) setTopBarShown(true, true);
             }
@@ -816,6 +915,7 @@ public class MainActivity extends Activity {
                 syncUrlBar(v, u);
             }
             @Override public void onPageFinished(WebView v, String u) {
+                if (u != null && u.startsWith("http")) v.evaluateJavascript(WALLET_SHIM_JS, null);
                 if (v == web()) { syncUrlBar(v, u); progress.setVisibility(View.GONE); }
                 if (!u.startsWith("dex://")) addHistory(v.getTitle(), u);
             }
@@ -835,8 +935,39 @@ public class MainActivity extends Activity {
                     .setOnCancelListener(d -> cb.invoke(origin, false, false))
                     .show();
             }
+            @Override public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> handleMediaPermission(request));
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingMediaRequest == request) pendingMediaRequest = null;
+            }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 return launchFileChooser(cb, params);
+            }
+            @Override public void onShowCustomView(View view, CustomViewCallback cb) {
+                showFullscreenView(view, cb,
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            }
+            @Override public void onShowCustomView(View view, int requestedOrientation,
+                    CustomViewCallback cb) {
+                showFullscreenView(view, cb, requestedOrientation);
+            }
+            @Override public boolean onCreateWindow(WebView v, boolean isDialog,
+                    boolean isUserGesture, Message resultMsg) {
+                // window.open / target=_blank (wallet popups, OAuth):
+                // open as a proper new tab instead of dropping it.
+                WebView popup = makeWebView();
+                tabs.add(popup);
+                current = tabs.size() - 1;
+                showCurrent();
+                WebView.WebViewTransport transport =
+                    (WebView.WebViewTransport) resultMsg.obj;
+                transport.setWebView(popup);
+                resultMsg.sendToTarget();
+                return true;
+            }
+            @Override public void onHideCustomView() {
+                hideFullscreenView();
             }
         });
         w.setDownloadListener((url, ua, cd, mime, len) -> download(url, mime));
@@ -860,6 +991,233 @@ public class MainActivity extends Activity {
             return false;
         });
         return w;
+    }
+
+
+
+    // ---------- Fullscreen web video (Telegram / any site) ----------
+    // No protected-media/DRM permission is requested: plain web video
+    // (Telegram, YouTube embeds, mp4/HLS players) needs none. The page
+    // asks for fullscreen, WebView gives us its video view, and we show
+    // it over the page with the top/bottom bars and system bars hidden.
+    // Phone back exits fullscreen first (see handleBack).
+    private void showFullscreenView(View view, WebChromeClient.CustomViewCallback cb,
+            int requestedOrientation) {
+        if (view == null) { if (cb != null) cb.onCustomViewHidden(); return; }
+        if (customView != null) hideFullscreenView(); // never stack two
+        customView = view;
+        customViewCallback = cb;
+        view.setBackgroundColor(Color.BLACK);
+        ViewGroup parent = (ViewGroup) view.getParent();
+        if (parent != null) parent.removeView(view);
+        container.setBackgroundColor(Color.BLACK);
+        container.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        if (topBar != null) topBar.setVisibility(View.GONE);
+        if (progress != null) progress.setVisibility(View.GONE);
+        if (bottomWrap != null) bottomWrap.setVisibility(View.GONE);
+        if (rootView != null) rootView.setPadding(0, 0, 0, 0);
+        prevOrientation = getRequestedOrientation();
+        setRequestedOrientation(requestedOrientation
+            != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            ? requestedOrientation
+            : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR);
+        if (getWindow() != null) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            setSystemBarsVisible(false);
+        }
+    }
+
+    private void hideFullscreenView() {
+        if (customView == null) return;
+        View view = customView;
+        WebChromeClient.CustomViewCallback cb = customViewCallback;
+        customView = null;
+        customViewCallback = null;
+        ViewGroup parent = (ViewGroup) view.getParent();
+        if (parent != null) parent.removeView(view);
+        container.setBackgroundColor(Color.TRANSPARENT);
+        if (bottomWrap != null) bottomWrap.setVisibility(View.VISIBLE);
+        setTopBarShown(true, false);
+        if (rootView != null) rootView.requestApplyInsets();
+        setRequestedOrientation(prevOrientation);
+        if (getWindow() != null) {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            setSystemBarsVisible(true);
+        }
+        // Tell the page fullscreen ended (fields already cleared, so a
+        // re-entrant onHideCustomView() from this call is a no-op).
+        if (cb != null) cb.onCustomViewHidden();
+    }
+
+    private void setSystemBarsVisible(boolean visible) {
+        if (getWindow() == null) return;
+        View decor = getWindow().getDecorView();
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController c = decor.getWindowInsetsController();
+            if (c != null) {
+                if (visible) {
+                    c.show(WindowInsets.Type.statusBars()
+                        | WindowInsets.Type.navigationBars());
+                } else {
+                    c.setSystemBarsBehavior(
+                        android.view.WindowInsetsController
+                            .BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    c.hide(WindowInsets.Type.statusBars()
+                        | WindowInsets.Type.navigationBars());
+                }
+            }
+        } else {
+            int flags = visible
+                ? (!night && Build.VERSION.SDK_INT >= 23
+                    ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0)
+                : View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+            decor.setSystemUiVisibility(flags);
+        }
+        if (visible && !night && Build.VERSION.SDK_INT >= 23
+                && Build.VERSION.SDK_INT < 30) {
+            decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        }
+    }
+
+    // Website camera / microphone (getUserMedia): ask per origin first,
+    // then the Android runtime permission, then grant only the resources
+    // the site asked for (video and/or audio capture).
+    private void handleMediaPermission(final PermissionRequest request) {
+        final List<String> resources = new ArrayList<>();
+        final List<String> runtime = new ArrayList<>();
+        for (String r : request.getResources()) {
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) {
+                resources.add(r);
+                if (checkSelfPermission(Manifest.permission.CAMERA)
+                        != PackageManager.PERMISSION_GRANTED)
+                    runtime.add(Manifest.permission.CAMERA);
+            } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
+                resources.add(r);
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                        != PackageManager.PERMISSION_GRANTED)
+                    runtime.add(Manifest.permission.RECORD_AUDIO);
+            }
+        }
+        if (resources.isEmpty()) { request.deny(); return; }
+        String origin = request.getOrigin() == null ? "This site"
+                : request.getOrigin().toString();
+        boolean cam = resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE);
+        boolean mic = resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE);
+        String what = cam && mic ? "camera and microphone"
+                : cam ? "camera" : "microphone";
+        dialog()
+            .setTitle((cam ? "📷 " : "🎤 ") + "Camera & microphone")
+            .setMessage(origin + " wants to use your " + what + ". Allow?")
+            .setPositiveButton("Allow", (d, i) -> {
+                if (runtime.isEmpty()) {
+                    request.grant(resources.toArray(new String[0]));
+                } else {
+                    if (pendingMediaRequest != null) pendingMediaRequest.deny();
+                    pendingMediaRequest = request;
+                    requestPermissions(runtime.toArray(new String[0]), REQ_MEDIA);
+                }
+            })
+            .setNegativeButton("Deny", (d, i) -> request.deny())
+            .setOnCancelListener(d -> request.deny())
+            .show();
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode,
+            String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_MEDIA || pendingMediaRequest == null) return;
+        PermissionRequest request = pendingMediaRequest;
+        pendingMediaRequest = null;
+        List<String> granted = new ArrayList<>();
+        for (String r : request.getResources()) {
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)
+                    && checkSelfPermission(Manifest.permission.CAMERA)
+                            == PackageManager.PERMISSION_GRANTED)
+                granted.add(r);
+            else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)
+                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                            == PackageManager.PERMISSION_GRANTED)
+                granted.add(r);
+        }
+        if (granted.isEmpty()) request.deny();
+        else request.grant(granted.toArray(new String[0]));
+    }
+
+    // Phone back button: fullscreen first, then website history, then
+    // close the tab, then go home. At the root (single tab on the home
+    // page) the first back only warns; a second back within 2 seconds
+    // exits the app, so one accidental press never closes it.
+    private boolean handleBack() {
+        if (customView != null) { hideFullscreenView(); return true; }
+        if (tabs.isEmpty()) return false;
+        WebView w = web();
+        if (w.canGoBack()) { w.goBack(); return true; }
+        if (tabs.size() > 1) {
+            tabs.remove(current).destroy();
+            current = Math.max(0, Math.min(current, tabs.size() - 1));
+            showCurrent();
+            return true;
+        }
+        String u = w.getUrl();
+        if (u != null && !u.startsWith("dex://home")) { goHome(); return true; }
+        long now = System.currentTimeMillis();
+        if (now - lastRootBackAt < 2000) return false;
+        lastRootBackAt = now;
+        showExitToast();
+        return true;
+    }
+
+    // Root-back warning: DexBrowser app icon + text in a small pill.
+    // Custom toast views are deprecated on newer Android, so any
+    // failure falls back to a plain toast with the same text.
+    @SuppressWarnings("deprecation")
+    private void showExitToast() {
+        String msg = "Double back to close DexBrowser";
+        try {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Color.parseColor("#3B174F"));
+            bg.setCornerRadius(dp(999));
+            bg.setStroke(dp(1), Color.parseColor("#F8BBD9"));
+            row.setBackground(bg);
+            row.setPadding(dp(14), dp(10), dp(18), dp(10));
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(R.mipmap.ic_launcher);
+            LinearLayout.LayoutParams ip =
+                new LinearLayout.LayoutParams(dp(26), dp(26));
+            ip.rightMargin = dp(10);
+            row.addView(icon, ip);
+            TextView t = new TextView(this);
+            t.setText(msg);
+            t.setTextColor(Color.WHITE);
+            t.setTextSize(14);
+            row.addView(t);
+            Toast toast = new Toast(this);
+            toast.setDuration(Toast.LENGTH_SHORT);
+            toast.setView(row);
+            toast.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL,
+                0, dp(80));
+            toast.show();
+        } catch (Exception e) {
+            toast(msg);
+        }
+    }
+
+    // Android 13+ predictive back: onBackPressed() alone is bypassed, so
+    // register the system callback too (same handleBack logic).
+    private void registerPredictiveBack() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                () -> { if (!handleBack()) finish(); });
+        }
     }
 
     // Real file upload for <input type=file>: any file / video / image.
@@ -1317,6 +1675,7 @@ public class MainActivity extends Activity {
     }
 
     private void showCurrent() {
+        hideFullscreenView();
         setTopBarShown(true, false);
         container.removeAllViews();
         container.addView(web(), new FrameLayout.LayoutParams(-1, -1));
@@ -1914,6 +2273,7 @@ public class MainActivity extends Activity {
     private void showMenu() {
         String[] items = {"About", "💖 Donate",
             "Check for updates (" + APP_VERSION + ")",
+            "Extensions / Wallets: " + walletLabel(),
             "Add bookmark", "Bookmarks", "History", "Downloads", "Find in page",
             (night ? "Day mode" : "Night mode"),
             (desktop ? "Mobile mode" : "Desktop mode"),
@@ -1934,7 +2294,7 @@ public class MainActivity extends Activity {
             "Export settings", "Import settings",
             "Share page", "Copy URL", "Send feedback", "Clear data…"};
         int[] icons = {R.drawable.ic_menu_about, R.drawable.ic_menu_feedback,
-            R.drawable.ic_menu_update,
+            R.drawable.ic_menu_update, R.drawable.ic_menu_privacy,
             R.drawable.ic_menu_bookmark_add, R.drawable.ic_menu_bookmarks,
             R.drawable.ic_menu_history, R.drawable.ic_menu_import,
             R.drawable.ic_menu_find,
@@ -1956,54 +2316,198 @@ public class MainActivity extends Activity {
                 case 0: showAbout(); break;
                 case 1: showDonate(); break;
                 case 2: checkForUpdates(true); break;
-                case 3: {
+                case 3: showWalletPicker(); break;
+                case 4: {
                     String u = web().getUrl();
                     if (u != null && !u.startsWith("dex://")) {
                         List<String[]> b = readList("bookmarks");
                         b.add(0, new String[]{TextUtils.isEmpty(web().getTitle()) ? u : web().getTitle(), u});
                         writeList("bookmarks", b); toast("Bookmarked");
                     } break; }
-                case 4: showList("bookmarks", "Bookmarks"); break;
-                case 5: showList("history", "History"); break;
-                case 6: showDownloads(); break;
-                case 7: findInPage(); break;
-                case 8: night = !night; prefs.edit().putBoolean("night", night).apply(); saveTabs(); recreate(); break;
-                case 9: desktop = !desktop; prefs.edit().putBoolean("desktop", desktop).apply();
+                case 5: showList("bookmarks", "Bookmarks"); break;
+                case 6: showList("history", "History"); break;
+                case 7: showDownloads(); break;
+                case 8: findInPage(); break;
+                case 9: night = !night; prefs.edit().putBoolean("night", night).apply(); saveTabs(); recreate(); break;
+                case 10: desktop = !desktop; prefs.edit().putBoolean("desktop", desktop).apply();
                         for (WebView w : tabs) { applyUa(w.getSettings()); w.reload(); } break;
-                case 10: adblock = !adblock; prefs.edit().putBoolean("adblock", adblock).apply();
+                case 11: adblock = !adblock; prefs.edit().putBoolean("adblock", adblock).apply();
                         toast("Ad-block " + (adblock ? "ON" : "OFF")); web().reload(); break;
-                case 11: showProfiles(); break;
-                case 12: showProxyDialog(); break;
-                case 13: showDnsDialog(); break;
-                case 14: blockAdult = !blockAdult; prefs.edit().putBoolean("block_adult", blockAdult).apply();
+                case 12: showProfiles(); break;
+                case 13: showProxyDialog(); break;
+                case 14: showDnsDialog(); break;
+                case 15: blockAdult = !blockAdult; prefs.edit().putBoolean("block_adult", blockAdult).apply();
                         toast("🔞 Adult filter " + (blockAdult ? "ON — tip: AdGuard Family DNS blocks even more" : "OFF"));
                         web().reload(); break;
-                case 15: antiTrack = !antiTrack; prefs.edit().putBoolean("anti_track", antiTrack).apply();
+                case 16: antiTrack = !antiTrack; prefs.edit().putBoolean("anti_track", antiTrack).apply();
                         for (WebView w : tabs) activeCookieManager().setAcceptThirdPartyCookies(w, !antiTrack);
                         toast("🕵️ Anti-tracking " + (antiTrack ? "ON" : "OFF")); web().reload(); break;
-                case 16: locationOn = !locationOn; prefs.edit().putBoolean("location_on", locationOn).apply();
+                case 17: locationOn = !locationOn; prefs.edit().putBoolean("location_on", locationOn).apply();
                         toast("📍 Location " + (locationOn ? "ON (sites will ask)" : "OFF (all sites denied)")); break;
-                case 17: showHomepageDialog(); break;
-                case 18: showSearchEngineDialog(); break;
-                case 19: newsFeed = !newsFeed;
+                case 18: showHomepageDialog(); break;
+                case 19: showSearchEngineDialog(); break;
+                case 20: newsFeed = !newsFeed;
                         prefs.edit().putBoolean("news_feed", newsFeed).apply();
                         toast("📰 News feed " + (newsFeed ? "ON" : "OFF"));
                         { String u = web().getUrl();
                           if (u != null && u.startsWith("dex://home")) web().reload(); }
                         break;
-                case 20: showFontDialog(); break;
-                case 21: exportSettings(); break;
-                case 22: importSettings(); break;
-                case 23: sharePage(); break;
-                case 24: copyUrl(); break;
-                case 25: showFeedback(); break;
-                case 26: showClearData(); break;
+                case 21: showFontDialog(); break;
+                case 22: exportSettings(); break;
+                case 23: importSettings(); break;
+                case 24: sharePage(); break;
+                case 25: copyUrl(); break;
+                case 26: showFeedback(); break;
+                case 27: showClearData(); break;
             }
         }).show();
     }
 
 
 
+
+
+    // ---------- Wallet bridge (Extensions / Wallets) ----------
+    // One global bridge for all profiles. The chosen default wallet and
+    // the last dApp URL persist in the shared "dex" prefs, so they are
+    // remembered across profiles, tabs and restarts.
+    private int walletIndex() {
+        String id = prefs.getString("wallet_default", "");
+        for (int i = 0; i < WALLETS.length; i++)
+            if (WALLETS[i][0].equals(id)) return i;
+        return -1;
+    }
+    private String walletLabel() {
+        int i = walletIndex();
+        return i >= 0 ? WALLETS[i][1] : "Choose";
+    }
+
+    private void showWalletPicker() {
+        String[] rows = new String[WALLETS.length];
+        int cur = walletIndex();
+        for (int i = 0; i < WALLETS.length; i++)
+            rows[i] = (i == cur ? "\u25cf " : "\u25cb ") + WALLETS[i][1]
+                + "\n" + WALLETS[i][2];
+        String u = tabs.isEmpty() ? null : web().getUrl();
+        boolean onSite = u != null && u.startsWith("http");
+        dialog().setTitle("Extensions / Wallets")
+            .setIcon(R.drawable.ic_menu_privacy)
+            .setMessage("One main wallet bridge for every profile. "
+                + (onSite
+                    ? "Tap a wallet to open this page inside it -- connect, "
+                      + "sign and pay there, no popup problems."
+                    : "Tap a wallet to make it your default. On a dApp page, "
+                      + "tap again to open the page inside the wallet."))
+            .setAdapter(cLightAdapter(rows), (d, i) -> {
+                prefs.edit().putString("wallet_default", WALLETS[i][0]).apply();
+                if (onSite) openInWallet(i, u);
+                else toast("Default wallet: " + WALLETS[i][1]);
+            })
+            .setNegativeButton("Close", null).show();
+    }
+
+    private String urlEnc(String u) {
+        try { return URLEncoder.encode(u, "UTF-8"); }
+        catch (Exception e) { return u; }
+    }
+
+    // Official deep link that opens the dApp inside the wallet app, or
+    // null when the wallet offers none (Binance: externally supplied
+    // deep links can no longer open its dApp browser).
+    private String walletDeepLink(int i, String url) {
+        String enc = urlEnc(url);
+        switch (WALLETS[i][0]) {
+            case "metamask":
+                return "https://metamask.app.link/dapp/"
+                    + url.replaceFirst("^https?://", "");
+            case "phantom": {
+                String ref = url;
+                try { Uri uri = Uri.parse(url);
+                      ref = uri.getScheme() + "://" + uri.getHost(); }
+                catch (Exception ignored) {}
+                return "https://phantom.app/ul/browse/" + enc
+                    + "?ref=" + urlEnc(ref);
+            }
+            case "okx":
+                return "okx://wallet/dapp/url?dappUrl=" + enc;
+            case "bitget":
+                // Android: https://bkcode.vip form (Bitget Wallet docs).
+                return "https://bkcode.vip?action=DApp&actionID="
+                    + java.util.UUID.randomUUID()
+                    + "&dappName=DexBrowser&url=" + enc;
+            case "keeper":
+                return "https://app.tonkeeper.com/dapp/" + enc;
+            default:
+                return null; // binance
+        }
+    }
+
+    private void openInWallet(int i, String url) {
+        prefs.edit().putString("wallet_default", WALLETS[i][0])
+            .putString("wallet_last_dapp", url).apply();
+        String name = WALLETS[i][1];
+        String deep = walletDeepLink(i, url);
+        if (deep != null) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(deep)));
+                toast("Opening in " + name + " \u2026");
+                return;
+            } catch (Exception ignored) {}
+            // OKX scheme failed (app missing): official download wrapper.
+            if (WALLETS[i][0].equals("okx")) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(
+                        "https://web3.okx.com/download?deeplink=" + urlEnc(deep))));
+                    return;
+                } catch (Exception ignored) {}
+            }
+        } else {
+            // Binance: copy the dApp URL, open the app; user pastes it
+            // into Wallet > Discover search. Honest, works every time.
+            try {
+                ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                    .setPrimaryClip(ClipData.newPlainText("dapp", url));
+            } catch (Exception ignored) {}
+            Intent launch = getPackageManager()
+                .getLaunchIntentForPackage(WALLETS[i][3]);
+            if (launch != null) {
+                startActivity(launch);
+                toast("dApp link copied -- paste it in Binance Wallet > Discover");
+                return;
+            }
+        }
+        // Wallet app not installed / link failed: official download page,
+        // and copy the dApp URL so nothing is lost.
+        try {
+            ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                .setPrimaryClip(ClipData.newPlainText("dapp", url));
+        } catch (Exception ignored) {}
+        toast(name + " not found -- dApp link copied, opening download page");
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW,
+                Uri.parse(WALLETS[i][4])));
+        } catch (Exception ignored) {}
+    }
+
+    // Native side of the injected provider shim. Connect/sign requests
+    // from the page land here (queued in JS, one at a time): open the
+    // remembered default wallet with the page, or show the picker when
+    // no default is chosen yet. No signature is ever faked -- the JS
+    // side rejects with a clear message after handing off.
+    private class WalletBridge {
+        @JavascriptInterface
+        public void request(String method, String url) {
+            runOnUiThread(() -> {
+                String target = (url != null && url.startsWith("http"))
+                    ? url : prefs.getString("wallet_last_dapp", "");
+                int i = walletIndex();
+                if (i >= 0 && target != null && target.startsWith("http"))
+                    openInWallet(i, target);
+                else
+                    showWalletPicker();
+            });
+        }
+    }
 
     // ---------- About (creator details live here, not in main menu) ----------
     private void showAbout() {
@@ -2825,6 +3329,7 @@ public class MainActivity extends Activity {
 
     /** Destroy all tab WebViews and recreate them under the active profile. */
     private void rebuildTabs() {
+        hideFullscreenView();
         for (WebView w : tabs) w.destroy();
         tabs.clear();
         container.removeAllViews();
@@ -3179,12 +3684,17 @@ public class MainActivity extends Activity {
     @Override protected void onPause() { super.onPause(); if (!suppressSaveTabs) saveTabs(); }
 
     @Override public void onBackPressed() {
-        if (web().canGoBack()) web().goBack(); else super.onBackPressed();
+        if (!handleBack()) super.onBackPressed();
     }
     @Override protected void onDestroy() {
+        hideFullscreenView();
         if (fileChooserCallback != null) {
             fileChooserCallback.onReceiveValue(null);
             fileChooserCallback = null;
+        }
+        if (pendingMediaRequest != null) {
+            pendingMediaRequest.deny();
+            pendingMediaRequest = null;
         }
         if (updateReceiverRegistered) {
             try { unregisterReceiver(updateReceiver); } catch (Exception ignored) {}
