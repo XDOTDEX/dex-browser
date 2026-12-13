@@ -1,7 +1,9 @@
 package com.xdotdex.dexbrowser;
 
+import android.Manifest;
 import android.app.*;
 import android.content.*;
+import android.content.pm.PackageManager;
 import android.graphics.*;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -56,6 +58,8 @@ public class MainActivity extends Activity {
     private static final String DONATE_SOLANA = "7svB3Cb6YVja5ZAAbeMF9J9RMDmNruApRxQvZ9jjTeFJ";
     private static final int REQ_EXPORT = 1001;
     private static final int REQ_IMPORT = 1002;
+    private static final int REQ_NOTIFICATIONS = 1003;
+    private static final int REQ_FILE_CHOOSER = 1004;
     private static final int BACKUP_VERSION = 1;
     // Channel/app logo (assets/logo.png resized to 160px WebP) for the
     // built-in homepage; embedded so it shows offline with no request.
@@ -232,6 +236,10 @@ public class MainActivity extends Activity {
     private boolean updateReceiverRegistered;
     private boolean updatePolling;
     private boolean awaitingInstallPermission;
+    // Pending <input type=file> callback from onShowFileChooser; must be
+    // answered exactly once (chosen Uris, or null on cancel) or the page's
+    // file input stays stuck.
+    private ValueCallback<Uri[]> fileChooserCallback;
     private final Map<String, Bitmap> faviconCache = new HashMap<>();
     private final Set<String> faviconFetching = new HashSet<>();
 
@@ -253,6 +261,7 @@ public class MainActivity extends Activity {
         if (getIntent() != null && getIntent().getData() != null)
             newTab(getIntent().getDataString());
         registerUpdateReceiver();
+        requestNotificationPermission();
         checkForUpdates(false);
     }
 
@@ -827,7 +836,7 @@ public class MainActivity extends Activity {
                     .show();
             }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
-                cb.onReceiveValue(null); return true;
+                return launchFileChooser(cb, params);
             }
         });
         w.setDownloadListener((url, ua, cd, mime, len) -> download(url, mime));
@@ -851,6 +860,70 @@ public class MainActivity extends Activity {
             return false;
         });
         return w;
+    }
+
+    // Real file upload for <input type=file>: any file / video / image.
+    // Honours the page's accept types and multiple selection, and always
+    // answers the callback exactly once (Uris, or null when cancelled).
+    private boolean launchFileChooser(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams params) {
+        if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
+        fileChooserCallback = cb;
+
+        // Normalise accept types: "image/*" stays, ".mp4" becomes
+        // "video/mp4", empty / unknown becomes "*/*" (any file).
+        LinkedHashSet<String> types = new LinkedHashSet<>();
+        if (params != null && params.getAcceptTypes() != null) {
+            for (String raw : params.getAcceptTypes()) {
+                if (raw == null) continue;
+                for (String part : raw.split(",")) {
+                    String t = part.trim().toLowerCase(java.util.Locale.US);
+                    if (t.isEmpty()) continue;
+                    if (t.contains("/")) { types.add(t); continue; }
+                    String ext = t.startsWith(".") ? t.substring(1) : t;
+                    String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                    types.add(mime != null ? mime : "*/*");
+                }
+            }
+        }
+        if (types.isEmpty() || types.contains("*/*")) {
+            types.clear();
+            types.add("*/*");
+        }
+        boolean multiple = params != null
+                && params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE;
+
+        // ACTION_OPEN_DOCUMENT first (system file picker, no storage
+        // permission needed); ACTION_GET_CONTENT as fallback.
+        for (String action : new String[]{Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT}) {
+            try {
+                Intent intent = new Intent(action);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                if (types.size() == 1) {
+                    intent.setType(types.iterator().next());
+                } else {
+                    intent.setType("*/*");
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES,
+                            types.toArray(new String[0]));
+                }
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                CharSequence title = params != null ? params.getTitle() : null;
+                // Open the system document picker directly; only the
+                // GET_CONTENT fallback goes through a chooser.
+                startActivityForResult(
+                        Intent.ACTION_OPEN_DOCUMENT.equals(action) ? intent
+                                : Intent.createChooser(intent,
+                                        title != null && title.length() > 0 ? title : "Choose file"),
+                        REQ_FILE_CHOOSER);
+                return true;
+            } catch (Exception ignored) {
+                // No picker for this action; try the fallback.
+            }
+        }
+        fileChooserCallback = null;
+        cb.onReceiveValue(null);
+        toast("No file picker available");
+        return true;
     }
 
     private void applyUa(WebSettings s) {
@@ -2054,7 +2127,21 @@ public class MainActivity extends Activity {
     // from the menu). Never installs silently: if a newer version exists,
     // the user taps Download, the APK downloads in-app via DownloadManager
     // (no website), and the system installer opens for their confirmation.
+    // Android 13+ needs POST_NOTIFICATIONS granted at runtime; without it
+    // the system shows notifications as blocked and the toggle cannot be
+    // turned on. Asked on start and on a manual update check.
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    REQ_NOTIFICATIONS);
+        }
+    }
+
     private void checkForUpdates(boolean manual) {
+        if (manual) requestNotificationPermission();
         long now = System.currentTimeMillis();
         if (!manual && now - prefs.getLong("last_update_check", 0) < 24L * 60 * 60 * 1000)
             return;
@@ -3040,6 +3127,26 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_FILE_CHOOSER) {
+            ValueCallback<Uri[]> cb = fileChooserCallback;
+            fileChooserCallback = null;
+            if (cb == null) return;
+            // parseResult handles single Uri and ClipData (multiple
+            // selection); returns null when the user cancelled.
+            Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            if (results != null) {
+                for (Uri uri : results) {
+                    try {
+                        getContentResolver().takePersistableUriPermission(uri,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (Exception ignored) {
+                        // Temporary grant from the picker is enough for upload.
+                    }
+                }
+            }
+            cb.onReceiveValue(results);
+            return;
+        }
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         if (requestCode == REQ_EXPORT) {
@@ -3075,6 +3182,10 @@ public class MainActivity extends Activity {
         if (web().canGoBack()) web().goBack(); else super.onBackPressed();
     }
     @Override protected void onDestroy() {
+        if (fileChooserCallback != null) {
+            fileChooserCallback.onReceiveValue(null);
+            fileChooserCallback = null;
+        }
         if (updateReceiverRegistered) {
             try { unregisterReceiver(updateReceiver); } catch (Exception ignored) {}
             updateReceiverRegistered = false;
