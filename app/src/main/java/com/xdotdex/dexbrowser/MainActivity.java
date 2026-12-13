@@ -19,6 +19,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.text.SimpleDateFormat;
 import java.util.*;
 import androidx.webkit.Profile;
 import androidx.webkit.ProfileStore;
@@ -33,7 +34,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.3";
+    private static final String APP_VERSION = "v1.4";
     private static final String UPDATE_API =
         "https://api.github.com/repos/XDOTDEX/dex-browser/releases/latest";
     private static final String UPDATE_APK_URL =
@@ -950,9 +951,182 @@ public class MainActivity extends Activity {
             String name = URLUtil.guessFileName(url, null, mime);
             r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
             r.setTitle(name);
-            ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
+            if (!TextUtils.isEmpty(mime)) r.setMimeType(mime);
+            long id = ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
+            recordDownload(id, name, url, mime);
             toast("Downloading " + name);
         } catch (Exception e) { toast("Download failed"); }
+    }
+
+    // ---------- Downloads list (menu -> Downloads) ----------
+    // Every browser download is tracked in prefs (name/url/date/status +
+    // DownloadManager id); opening the list refreshes each status live
+    // from DownloadManager and persists it back.
+    private JSONArray readDownloads() {
+        try {
+            String raw = prefs.getString("downloads_json", "");
+            if (!raw.isEmpty()) return new JSONArray(raw);
+        } catch (Exception ignored) {}
+        return new JSONArray();
+    }
+
+    private void recordDownload(long id, String name, String url, String mime) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("id", id);
+            o.put("name", name == null ? "download" : name);
+            o.put("url", url == null ? "" : url);
+            o.put("mime", mime == null ? "" : mime);
+            o.put("date", System.currentTimeMillis());
+            o.put("status", "Downloading");
+            JSONArray old = readDownloads();
+            JSONArray out = new JSONArray();
+            out.put(o);
+            for (int i = 0; i < old.length() && out.length() < 100; i++)
+                out.put(old.get(i));
+            prefs.edit().putString("downloads_json", out.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    private String downloadStatusLabel(int status, long done, long total) {
+        switch (status) {
+            case DownloadManager.STATUS_PENDING: return "Pending";
+            case DownloadManager.STATUS_RUNNING:
+                return total > 0
+                    ? "Downloading " + (done * 100 / total) + "%"
+                    : "Downloading";
+            case DownloadManager.STATUS_PAUSED: return "Paused";
+            case DownloadManager.STATUS_SUCCESSFUL: return "Complete";
+            case DownloadManager.STATUS_FAILED: return "Failed";
+            default: return "Unknown";
+        }
+    }
+
+    private String formatBytes(long bytes) {
+        if (bytes < 0) return "";
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024)
+            return String.format(Locale.US, "%.1f KB", bytes / 1024.0);
+        if (bytes < 1024L * 1024 * 1024)
+            return String.format(Locale.US, "%.1f MB", bytes / 1048576.0);
+        return String.format(Locale.US, "%.2f GB", bytes / 1073741824.0);
+    }
+
+    private void showDownloads() {
+        JSONArray list = readDownloads();
+        if (list.length() == 0) {
+            dialog().setTitle("Downloads").setIcon(R.drawable.ic_menu_import)
+                .setMessage("No downloads yet.\n\nFiles you download in "
+                    + "DexBrowser will appear here.")
+                .setNegativeButton("Close", null).show();
+            return;
+        }
+        DownloadManager dm =
+            (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        final List<JSONObject> entries = new ArrayList<>();
+        String[] rows = new String[list.length()];
+        SimpleDateFormat fmt =
+            new SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US);
+        boolean changed = false;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o == null) o = new JSONObject();
+            entries.add(o);
+            String status = o.optString("status", "Unknown");
+            long total = o.optLong("size", -1);
+            Cursor c = null;
+            try {
+                c = dm.query(new DownloadManager.Query()
+                    .setFilterById(o.optLong("id", -1)));
+                if (c != null && c.moveToFirst()) {
+                    int st = c.getInt(c.getColumnIndexOrThrow(
+                        DownloadManager.COLUMN_STATUS));
+                    long doneBytes = c.getLong(c.getColumnIndexOrThrow(
+                        DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                    total = c.getLong(c.getColumnIndexOrThrow(
+                        DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                    status = downloadStatusLabel(st, doneBytes, total);
+                    String mt = c.getString(c.getColumnIndexOrThrow(
+                        DownloadManager.COLUMN_MEDIA_TYPE));
+                    if (!TextUtils.isEmpty(mt)) o.put("mime", mt);
+                    if (total > 0) o.put("size", total);
+                    changed = true;
+                } else if (status.startsWith("Downloading")
+                        || "Pending".equals(status)
+                        || "Paused".equals(status)) {
+                    status = "Unknown";
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (c != null) c.close();
+            }
+            if (!status.equals(o.optString("status", ""))) {
+                try { o.put("status", status); } catch (Exception ignored) {}
+                changed = true;
+            }
+            String icon = "Complete".equals(status) ? "\u2705 "
+                : "Failed".equals(status) ? "\u274c " : "\u2b07\ufe0f ";
+            StringBuilder row = new StringBuilder();
+            row.append(icon).append(o.optString("name", "download"));
+            row.append("\n").append(status);
+            long date = o.optLong("date", 0);
+            if (date > 0) row.append(" \u00b7 ").append(fmt.format(new Date(date)));
+            String size = formatBytes(total);
+            if (!size.isEmpty()) row.append(" \u00b7 ").append(size);
+            String url = o.optString("url", "");
+            if (!url.isEmpty()) row.append("\n").append(url);
+            rows[i] = row.toString();
+        }
+        if (changed)
+            prefs.edit().putString("downloads_json", list.toString()).apply();
+        dialog().setTitle("Downloads").setIcon(R.drawable.ic_menu_import)
+            .setItems(rows, (d, i) -> openDownload(entries.get(i)))
+            .setNeutralButton("Clear list", (d, i) ->
+                dialog().setTitle("Clear download list?")
+                    .setMessage("This only clears the list in DexBrowser. "
+                        + "Downloaded files stay in your Downloads folder.")
+                    .setPositiveButton("Clear list", (d2, i2) -> {
+                        prefs.edit().remove("downloads_json").apply();
+                        toast("Download list cleared");
+                    })
+                    .setNegativeButton("Cancel", null).show())
+            .setNegativeButton("Close", null).show();
+    }
+
+    private void openDownload(JSONObject o) {
+        String status = o.optString("status", "");
+        long id = o.optLong("id", -1);
+        if ("Failed".equals(status)) {
+            String url = o.optString("url", "");
+            if (!url.isEmpty()) {
+                toast("Retrying download\u2026");
+                download(url, o.optString("mime", ""));
+            } else toast("Download failed");
+            return;
+        }
+        if (!"Complete".equals(status)) {
+            toast(status.isEmpty() ? "Download not finished yet"
+                : status + " \u2014 not finished yet");
+            return;
+        }
+        try {
+            DownloadManager dm =
+                (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            Uri uri = dm.getUriForDownloadedFile(id);
+            if (uri == null) { toast("File not found"); return; }
+            String mime = o.optString("mime", "");
+            if (TextUtils.isEmpty(mime)) mime = "*/*";
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, mime);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.setClipData(ClipData.newRawUri(
+                o.optString("name", "download"), uri));
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            toast("No app found to open this file");
+        } catch (Exception e) {
+            toast("Could not open file");
+        }
     }
 
     private void toast(String m) { Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); }
@@ -1306,7 +1480,7 @@ public class MainActivity extends Activity {
     private void showMenu() {
         String[] items = {"About", "💖 Donate",
             "Check for updates (" + APP_VERSION + ")",
-            "Add bookmark", "Bookmarks", "History", "Find in page",
+            "Add bookmark", "Bookmarks", "History", "Downloads", "Find in page",
             (night ? "Day mode" : "Night mode"),
             (desktop ? "Mobile mode" : "Desktop mode"),
             (adblock ? "Ad-block: ON" : "Ad-block: OFF"),
@@ -1327,7 +1501,8 @@ public class MainActivity extends Activity {
         int[] icons = {R.drawable.ic_menu_about, R.drawable.ic_menu_feedback,
             R.drawable.ic_menu_update,
             R.drawable.ic_menu_bookmark_add, R.drawable.ic_menu_bookmarks,
-            R.drawable.ic_menu_history, R.drawable.ic_menu_find,
+            R.drawable.ic_menu_history, R.drawable.ic_menu_import,
+            R.drawable.ic_menu_find,
             night ? R.drawable.ic_menu_day : R.drawable.ic_menu_night,
             desktop ? R.drawable.ic_menu_mobile : R.drawable.ic_menu_desktop,
             R.drawable.ic_menu_adblock, R.drawable.ic_menu_profiles,
@@ -1354,37 +1529,38 @@ public class MainActivity extends Activity {
                     } break; }
                 case 4: showList("bookmarks", "Bookmarks"); break;
                 case 5: showList("history", "History"); break;
-                case 6: findInPage(); break;
-                case 7: night = !night; prefs.edit().putBoolean("night", night).apply(); saveTabs(); recreate(); break;
-                case 8: desktop = !desktop; prefs.edit().putBoolean("desktop", desktop).apply();
+                case 6: showDownloads(); break;
+                case 7: findInPage(); break;
+                case 8: night = !night; prefs.edit().putBoolean("night", night).apply(); saveTabs(); recreate(); break;
+                case 9: desktop = !desktop; prefs.edit().putBoolean("desktop", desktop).apply();
                         for (WebView w : tabs) { applyUa(w.getSettings()); w.reload(); } break;
-                case 9: adblock = !adblock; prefs.edit().putBoolean("adblock", adblock).apply();
+                case 10: adblock = !adblock; prefs.edit().putBoolean("adblock", adblock).apply();
                         toast("Ad-block " + (adblock ? "ON" : "OFF")); web().reload(); break;
-                case 10: showProfiles(); break;
-                case 11: showProxyDialog(); break;
-                case 12: showDnsDialog(); break;
-                case 13: blockAdult = !blockAdult; prefs.edit().putBoolean("block_adult", blockAdult).apply();
+                case 11: showProfiles(); break;
+                case 12: showProxyDialog(); break;
+                case 13: showDnsDialog(); break;
+                case 14: blockAdult = !blockAdult; prefs.edit().putBoolean("block_adult", blockAdult).apply();
                         toast("🔞 Adult filter " + (blockAdult ? "ON — tip: AdGuard Family DNS blocks even more" : "OFF"));
                         web().reload(); break;
-                case 14: antiTrack = !antiTrack; prefs.edit().putBoolean("anti_track", antiTrack).apply();
+                case 15: antiTrack = !antiTrack; prefs.edit().putBoolean("anti_track", antiTrack).apply();
                         for (WebView w : tabs) activeCookieManager().setAcceptThirdPartyCookies(w, !antiTrack);
                         toast("🕵️ Anti-tracking " + (antiTrack ? "ON" : "OFF")); web().reload(); break;
-                case 15: locationOn = !locationOn; prefs.edit().putBoolean("location_on", locationOn).apply();
+                case 16: locationOn = !locationOn; prefs.edit().putBoolean("location_on", locationOn).apply();
                         toast("📍 Location " + (locationOn ? "ON (sites will ask)" : "OFF (all sites denied)")); break;
-                case 16: showHomepageDialog(); break;
-                case 17: showSearchEngineDialog(); break;
-                case 18: newsFeed = !newsFeed;
+                case 17: showHomepageDialog(); break;
+                case 18: showSearchEngineDialog(); break;
+                case 19: newsFeed = !newsFeed;
                         prefs.edit().putBoolean("news_feed", newsFeed).apply();
                         toast("📰 News feed " + (newsFeed ? "ON" : "OFF"));
                         { String u = web().getUrl();
                           if (u != null && u.startsWith("dex://home")) web().reload(); }
                         break;
-                case 19: exportSettings(); break;
-                case 20: importSettings(); break;
-                case 21: sharePage(); break;
-                case 22: copyUrl(); break;
-                case 23: showFeedback(); break;
-                case 24: showClearData(); break;
+                case 20: exportSettings(); break;
+                case 21: importSettings(); break;
+                case 22: sharePage(); break;
+                case 23: copyUrl(); break;
+                case 24: showFeedback(); break;
+                case 25: showClearData(); break;
             }
         }).show();
     }
