@@ -18,6 +18,9 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: Build release APK
+        env:
+          KEYSTORE_PATH: signing/dexbrowser.p12
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle assembleRelease --no-daemon
       - name: Prepare APK
         run: |
@@ -31,15 +34,11 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4
-          name: DexBrowser v1.4 — Downloads menu
+          tag_name: v1.5
+          name: DexBrowser v1.5 — Default font + stable signing
           body: |
-            ✨ What's new in v1.1
-            - Pink premium theme like Morphe style, floating rounded bottom bar
-            - Compact top bar, URL always shows
-            - Share + Copy URL buttons
-            - Feedback direct to creator with thanks animation
-            - Flaticon menu icons
-            🔧 Fixed: big empty top bar
-            Download DexBrowser.apk below and install.
+            - Downloads menu in app
+            - Default clean font
+            - Stable signing: in-app updates install properly
+            First install of v1.5: uninstall old version once, then updates work in-app.
           files: out/DexBrowser.apk
