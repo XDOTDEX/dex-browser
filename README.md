@@ -70,10 +70,11 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - 🛡 **Built-in ad-block** — blocks known ad/tracker hosts, toggle on/off in menu; less data, faster pages
 - 🔎 **Smart address bar** — type a URL or search directly with your chosen search engine
 - 🔍 **Search engine choice** — **☰ menu → Search engine**: **Google (default), DuckDuckGo, Brave, Yahoo, Bing, Yandex, Ecosia, Startpage, Perplexity, Baidu** — saved automatically, included in settings backup, no extra APK size
+- 🔤 **Font setting** — **☰ menu → Font**: **Default (original, selected by default — no custom font)**, **Roboto**, **Serif** or **Monospace**; applies to the app UI and home page, saved automatically and included in settings backup
 - 🗂 **Tabs** — prominent pink **Tabs N** button in the top bar (Flaticon tabs icon + open-tab count), tap for the tab switcher, new/close tab
 - ★ **Bookmarks** — save and open your favourite sites
 - 🕘 **History** — last 200 pages, one tap to revisit, clear anytime
-- 🌸 **Premium pink theme** (default) — pink-to-lavender gradient, dark purple text, rounded glass cards, floating pill navigation, handwritten-style font
+- 🌸 **Premium pink theme** (default) — pink-to-lavender gradient, dark purple text, rounded glass cards, floating pill navigation, original default font (changeable in **☰ menu → Font**)
 - 🌙 **Night mode** — dark purple-pink UI + forced dark web pages
 - 🖥 **Desktop mode** — switch between mobile and desktop site view
 - 💾 **Settings backup** — export/import all settings, bookmarks and history as one JSON file; restore everything after a phone reset
@@ -94,7 +95,7 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - 🔗 **Share page** and **⧉ Copy URL** — buttons in the compact top toolbar and in the menu; the address bar always shows the current URL
 - 📱 Opens `http/https` links from other apps
 - 🔄 **In-app updates with changelog** — DexBrowser checks for a new version on start (max once a day) and anytime via **☰ menu → 🔄 Check for updates**; the **"Update available"** dialog shows **✨ What's new / Fixed** (the release notes) so you see exactly what changed, tap **⬇️ Download** and the APK downloads **inside the app** (no website), then the installer opens
-- 💖 **Donate** — **☰ menu / ℹ️ About → 💖 Donate**: tap **⧉ Copy** and support the creator (Binance Agentic Wallet ID, BSC/BNB + Solana, below)
+- 💖 **Donate** — a **Donation service is available inside the app** (**☰ menu / ℹ️ About → 💖 Donate**); install DexBrowser and open it there to support the creator
 - 💬 **Send feedback direct to the creator** — **☰ menu / ℹ️ About → 💬 Send feedback → 🚀 Send**: your message goes straight to the creator's Telegram bot from inside the app (with a 💖 thank-you animation). GitHub issue / Telegram channel fallbacks included
 - 🎨 **Flaticon menu icons** — the ☰ menu and dialogs use real icons from [Flaticon](https://www.flaticon.com/) instead of emoji (credit below)
 - ℹ️ **About** — single option at the very top of the ☰ menu; opens app/version, creator **Dexter**, tappable Telegram **[@DexterBotsHub](https://t.me/DexterBotsHub)**, GitHub **[@XDOTDEX](https://github.com/XDOTDEX)**, website and feature summary
@@ -132,17 +133,19 @@ issue, or **✈️ Telegram** copies your text and opens the
 
 ## 💖 Donate
 
-DexBrowser is **free and open source**. If it helps you, a small donation
-keeps it growing — thank you! 💖 In the app: **☰ menu / ℹ️ About → 💖 Donate**,
-then tap **⧉ Copy** under an option.
+DexBrowser is **free and open source**. A **Donation service is available
+inside the app** — install DexBrowser, then open **☰ menu / ℹ️ About →
+💖 Donate** there to support the creator. Thank you! 💖
 
-- 🟨 **Binance Agentic Wallet ID:** `xdotdexter.ai`
-- 🟡 **BSC / BNB (BEP-20):** `0x2B8BDEc5686caAc0220632CB072a616340C1695A`
-- 🟣 **Solana:** `ACSzJzC8HhGH83a1jHGTJ82MsEQD9ne9K9zSMsjNJmPw`
-- ✈️ **Telegram:** [@DexterBotsHub](https://t.me/DexterBotsHub)
+**EVM:**
+```
+0x473377E404057014c9B70DeDd743ec7188354519
+```
 
-> ⚠️ Always double-check the network before sending — BSC/BNB address for
-> BSC (BEP-20) only, Solana address for Solana only.
+**Solana:**
+```
+7svB3Cb6YVja5ZAAbeMF9J9RMDmNruApRxQvZ9jjTeFJ
+```
 
 ## 👤 Profiles — unlimited Gmail accounts
 
@@ -280,7 +283,7 @@ managed in that service's own settings).
 
 ## 💾 Backup & Restore
 
-Export all your settings (proxy, DNS, privacy toggles, night/desktop mode, ad-block, custom homepage, shortcuts, search engine and news feed), bookmarks and
+Export all your settings (proxy, DNS, privacy toggles, night/desktop mode, ad-block, custom homepage, shortcuts, search engine, news feed and font), bookmarks and
 history into one small JSON file, and import it back anytime — perfect after a
 phone reset or on a new phone.
 
