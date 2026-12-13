@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.8";
+    private static final String APP_VERSION = "v1.9";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
     // homepage JS fetch is intercepted in shouldInterceptRequest and the
     // XML is re-served by the app with Access-Control-Allow-Origin.
     private static final String NEWS_RSS_PREFIX = "https://news.google.com/rss";
-    private static final String DONATE_BINANCE_AGENTIC_WALLET_ID = "xdotdexter.ai";
+    private static final String DONATE_BINANCE_UID = "953921117";
     private static final String DONATE_EVM = "0x473377E404057014c9B70DeDd743ec7188354519";
     private static final String DONATE_SOLANA = "7svB3Cb6YVja5ZAAbeMF9J9RMDmNruApRxQvZ9jjTeFJ";
     private static final int REQ_EXPORT = 1001;
@@ -149,6 +149,9 @@ public class MainActivity extends Activity {
     private LinearLayout topBar;
     private boolean topBarShown = true;
     private int topBarScrollAccum;
+    private android.animation.ValueAnimator topBarAnimator;
+    private final Handler topBarHandler = new Handler(Looper.getMainLooper());
+    private final Runnable topBarShowRunnable = () -> setTopBarShown(true, true);
     private EditText urlBar;
     private ProgressBar progress;
     private TextView tabCount;
@@ -426,6 +429,23 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(gradientBg());
+        // Android 15/16 (targetSdk 36) is edge-to-edge: without this the
+        // top URL/tab bar slides underneath the status bar and looks
+        // half-cut. Pad the whole UI by the system-bar insets so the bar
+        // always sits fully below the status bar (and above nav bar),
+        // whether shown, hidden, or mid-animation.
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top, bottom;
+            if (Build.VERSION.SDK_INT >= 30) {
+                top = insets.getInsets(WindowInsets.Type.statusBars()).top;
+                bottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            v.setPadding(0, top, 0, bottom);
+            return insets;
+        });
         if (getWindow() != null) {
             getWindow().setStatusBarColor(night ? 0xFF1B0F26 : 0xFFF8BBD9);
             getWindow().setNavigationBarColor(night ? 0xFF170D24 : 0xFFE8DFF7);
@@ -461,7 +481,7 @@ public class MainActivity extends Activity {
         bar.addView(toolBtn("⧉", 1, v -> copyUrl()));
         tabCount = tabsBtn();
         bar.addView(tabCount);
-        bar.addView(toolBtn("☰", 3, v -> showMenu()));
+        bar.addView(settingsBtn());
         root.addView(bar);
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -493,6 +513,7 @@ public class MainActivity extends Activity {
         bottomWrap.addView(bottom, new FrameLayout.LayoutParams(-1, dp(60)));
         root.addView(bottomWrap);
         setContentView(root);
+        root.requestApplyInsets();
     }
 
     // Chrome-style top bar: scrolling down a page hides the URL/tab bar
@@ -500,8 +521,17 @@ public class MainActivity extends Activity {
     // brings it back. Height is animated so the page does not jump.
     private void setTopBarShown(boolean show, boolean animate) {
         if (topBar == null) return;
-        if (show == topBarShown && animate) return;
+        if (show) topBarHandler.removeCallbacks(topBarShowRunnable);
+        if (show == topBarShown && animate
+                && topBarAnimator == null) return;
         topBarShown = show;
+        // Never let two height animations fight: a cancelled/stale one
+        // can freeze the bar at a partial (half-cut) height.
+        if (topBarAnimator != null) {
+            android.animation.ValueAnimator old = topBarAnimator;
+            topBarAnimator = null;
+            old.cancel();
+        }
         topBarScrollAccum = 0;
         final int full = dp(46); // 40dp bar + 4dp top + 2dp bottom padding
         ViewGroup.LayoutParams lp = topBar.getLayoutParams();
@@ -517,8 +547,9 @@ public class MainActivity extends Activity {
             ? Math.max(0, topBar.getHeight()) : 0;
         final int to = show ? full : 0;
         if (show) topBar.setVisibility(View.VISIBLE);
-        android.animation.ValueAnimator anim =
+        final android.animation.ValueAnimator anim =
             android.animation.ValueAnimator.ofInt(from, to);
+        topBarAnimator = anim;
         anim.setDuration(180);
         anim.addUpdateListener(a -> {
             ViewGroup.LayoutParams p = topBar.getLayoutParams();
@@ -529,7 +560,14 @@ public class MainActivity extends Activity {
         });
         anim.addListener(new android.animation.AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(android.animation.Animator a) {
-                if (!topBarShown) topBar.setVisibility(View.GONE);
+                if (topBarAnimator != anim) return; // superseded
+                topBarAnimator = null;
+                // Snap to the exact end state: full height or fully gone,
+                // never left at a partial height.
+                ViewGroup.LayoutParams p = topBar.getLayoutParams();
+                p.height = topBarShown ? full : 0;
+                topBar.setLayoutParams(p);
+                topBar.setVisibility(topBarShown ? View.VISIBLE : View.GONE);
                 topBar.setAlpha(1f);
             }
         });
@@ -554,8 +592,14 @@ public class MainActivity extends Activity {
                 || (dy < 0 && topBarScrollAccum > 0))
             topBarScrollAccum = 0;
         topBarScrollAccum += dy;
-        if (topBarScrollAccum > dp(24)) setTopBarShown(false, true);
-        else if (topBarScrollAccum < -dp(24)) setTopBarShown(true, true);
+        if (topBarScrollAccum > dp(24) && topBarShown) setTopBarShown(false, true);
+        else if (topBarScrollAccum < -dp(24) && !topBarShown) setTopBarShown(true, true);
+        // Hide only while scrolling: once scrolling stops for ~400ms,
+        // bring the bar back (scrolling up / reaching top shows sooner).
+        if (!topBarShown) {
+            topBarHandler.removeCallbacks(topBarShowRunnable);
+            topBarHandler.postDelayed(topBarShowRunnable, 400);
+        }
     }
 
     private Button toolBtn(String t, int pos, View.OnClickListener l) {
@@ -564,6 +608,22 @@ public class MainActivity extends Activity {
         b.setPadding(0, 0, 0, 0);
         b.setBackground(cLightBg(pos, 999));
         b.setTextColor(0xFF3B174F);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        lp.leftMargin = dp(5);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    // Top-bar settings gear (Flaticon): opens the same menu the old
+    // hamburger button opened.
+    private ImageButton settingsBtn() {
+        ImageButton b = new ImageButton(this);
+        b.setImageResource(R.drawable.ic_menu_settings);
+        b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        b.setPadding(dp(8), dp(8), dp(8), dp(8));
+        b.setBackground(cLightBg(3, 999));
+        b.setContentDescription("Settings menu");
+        b.setOnClickListener(v -> showMenu());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
         lp.leftMargin = dp(5);
         b.setLayoutParams(lp);
@@ -832,7 +892,7 @@ public class MainActivity extends Activity {
             + "</style></head><body>"
             + "<h1>🔞 Blocked</h1><p>Adult content filter is ON.</p><p>"
             + android.text.TextUtils.htmlEncode(url) + "</p>"
-            + "<p>Turn it off in ☰ menu → 🔞 Block adult content.</p></body></html>";
+            + "<p>Turn it off in the ⚙️ settings menu → 🔞 Block adult content.</p></body></html>";
     }
 
     // ---------- Homepage & shortcuts ----------
@@ -1024,6 +1084,8 @@ public class MainActivity extends Activity {
             .append(".logo,.logoVid{position:absolute;inset:0;width:100%;height:100%;")
             .append("object-fit:cover;display:block}")
             .append(".logoVid{opacity:0;transition:opacity .45s ease}")
+            .append(".logoLink{display:block;width:92px;margin:0 auto;background:none;")
+            .append("border:none;padding:0;box-shadow:none;border-radius:26px}")
             .append("h1{font-size:38px;margin:10px 0 2px;letter-spacing:.5px}")
             .append(".sub{margin:0 0 14px;font-size:18px;font-weight:bold;min-height:24px;")
             .append("transition:opacity .45s ease,color .45s ease}")
@@ -1063,7 +1125,9 @@ public class MainActivity extends Activity {
             // low-quality file (not in the APK), muted autoplay + loop,
             // restarts after ~22s. Embedded logo underneath shows while
             // loading and stays as the offline/error fallback.
-            .append("<div class=logoWrap>")
+            // Tapping the logo/icon opens the GitHub README.
+            .append("<a class=logoLink href='https://github.com/XDOTDEX/dex-browser' ")
+            .append("aria-label='DexBrowser on GitHub'><div class=logoWrap>")
             .append("<img class=logo src='").append(LOGO_DATA_URI)
             .append("' alt='DexBrowser logo'>")
             .append("<video class=logoVid autoplay muted loop playsinline ")
@@ -1071,7 +1135,7 @@ public class MainActivity extends Activity {
             .append("oncanplay=\"this.style.opacity=1;this.play().catch(function(){})\" ")
             .append("onerror=\"this.style.display='none'\">")
             .append("<source src='").append(FROG_VIDEO_URL)
-            .append("' type='video/mp4'></video></div>")
+            .append("' type='video/mp4'></video></div></a>")
             .append("<script>document.addEventListener('visibilitychange',function(){")
             .append("var v=document.querySelector('.logoVid');if(!v)return;")
             .append("if(document.hidden)v.pause();")
@@ -1933,8 +1997,8 @@ public class MainActivity extends Activity {
         intro.setTextColor(themeFg());
         intro.setTypeface(appFont(false));
         box.addView(intro);
-        box.addView(donateRow("🟨 Binance Agentic Wallet ID",
-            DONATE_BINANCE_AGENTIC_WALLET_ID, 0));
+        box.addView(donateRow("🟨 Binance UID",
+            DONATE_BINANCE_UID, 0));
         box.addView(donateRow("🟡 EVM", DONATE_EVM, 1));
         box.addView(donateRow("🟣 Solana", DONATE_SOLANA, 2));
         TextView tg = aboutLink("✈️ Telegram: @DexterBotsHub", "https://t.me/DexterBotsHub", 3);
