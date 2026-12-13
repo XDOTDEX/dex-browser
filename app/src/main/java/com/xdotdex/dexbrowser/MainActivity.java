@@ -3,10 +3,13 @@ package com.xdotdex.dexbrowser;
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.database.Cursor;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.*;
 import android.webkit.*;
@@ -30,10 +33,14 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.1";
+    private static final String APP_VERSION = "v1.2";
     private static final String UPDATE_API =
         "https://api.github.com/repos/XDOTDEX/dex-browser/releases/latest";
-    private static final String UPDATE_DOWNLOAD_URL = "https://dexterbots.eu.cc/dex-browser/";
+    private static final String UPDATE_APK_URL =
+        "https://dexterbots.eu.cc/files/DexBrowser.apk";
+    private static final String DONATE_BINANCE_AGENTIC_WALLET_ID = "xdotdexter.ai";
+    private static final String DONATE_BSC = "0x2B8BDEc5686caAc0220632CB072a616340C1695A";
+    private static final String DONATE_SOLANA = "ACSzJzC8HhGH83a1jHGTJ82MsEQD9ne9K9zSMsjNJmPw";
     private static final int REQ_EXPORT = 1001;
     private static final int REQ_IMPORT = 1002;
     private static final int BACKUP_VERSION = 1;
@@ -168,6 +175,22 @@ public class MainActivity extends Activity {
         {"Quad9 (malware block)", "https://dns.quad9.net/dns-query"},
         {"OpenDNS", "https://doh.opendns.com/dns-query"},
     };
+    // Search engines in menu order: {label, query URL template, favicon domain}.
+    // Google is the default; choice persists as "search_engine" and is
+    // covered by settings backup (all SharedPreferences are exported).
+    // Picker shows each engine's official favicon (Google s2 service).
+    private static final String[][] SEARCH_ENGINES = {
+        {"Google", "https://www.google.com/search?q=%s", "google.com"},
+        {"DuckDuckGo", "https://duckduckgo.com/?q=%s", "duckduckgo.com"},
+        {"Brave", "https://search.brave.com/search?q=%s", "brave.com"},
+        {"Yahoo", "https://search.yahoo.com/search?p=%s", "yahoo.com"},
+        {"Bing", "https://www.bing.com/search?q=%s", "bing.com"},
+        {"Yandex", "https://yandex.com/search/?text=%s", "yandex.com"},
+        {"Ecosia", "https://www.ecosia.org/search?q=%s", "ecosia.org"},
+        {"Startpage", "https://www.startpage.com/sp/search?query=%s", "startpage.com"},
+        {"Perplexity", "https://www.perplexity.ai/search?q=%s", "perplexity.ai"},
+        {"Baidu", "https://www.baidu.com/s?wd=%s", "baidu.com"},
+    };
     private String mobileUA;
     // Profiles: each record is {internalId, displayLabel}. Internal id is the
     // ProfileStore name (immutable, holds the isolated cookies/storage);
@@ -175,6 +198,12 @@ public class MainActivity extends Activity {
     private final List<String[]> profiles = new ArrayList<>();
     private String activeProfileId;
     private boolean suppressSaveTabs;
+    private BroadcastReceiver updateReceiver;
+    private boolean updateReceiverRegistered;
+    private boolean updatePolling;
+    private boolean awaitingInstallPermission;
+    private final Map<String, Bitmap> faviconCache = new HashMap<>();
+    private final Set<String> faviconFetching = new HashSet<>();
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -192,6 +221,7 @@ public class MainActivity extends Activity {
         restoreTabs();
         if (getIntent() != null && getIntent().getData() != null)
             newTab(getIntent().getDataString());
+        registerUpdateReceiver();
         checkForUpdates(false);
     }
 
@@ -708,7 +738,8 @@ public class MainActivity extends Activity {
             .append("border:2px solid rgba(255,255,255,.85);")
             .append("box-shadow:0 14px 34px rgba(173,20,87,.28)}")
             .append("h1{font-size:38px;margin:10px 0 2px;letter-spacing:.5px}")
-            .append(".sub{color:").append(muted).append(";margin:0 0 14px;font-size:17px}")
+            .append(".sub{margin:0 0 14px;font-size:18px;font-weight:bold;min-height:24px;")
+            .append("transition:opacity .45s ease,color .45s ease}")
             .append(".profile{display:inline-block;background:").append(card)
             .append(";border:1px solid rgba(255,255,255,.75);border-radius:999px;")
             .append("padding:7px 18px;box-shadow:0 8px 24px rgba(173,20,87,.18);font-size:15px}")
@@ -725,7 +756,16 @@ public class MainActivity extends Activity {
             .append(".i img{width:42px;height:42px;margin-top:6px;border-radius:10px}</style></head><body>")
             .append("<img class=logo src='").append(LOGO_DATA_URI)
             .append("' alt='DexBrowser logo'>")
-            .append("<h1>DexBrowser</h1><p class=sub>Fast &amp; light</p>")
+            .append("<h1>DexBrowser</h1><p class=sub id=tag style='color:#E91E63'>Built alone. Rising daily.</p>")
+            .append("<script>var L=['Built alone. Rising daily.','No job. Just systems.',")
+            .append("'Small start. Orbit dreams.','They doubted. I built.'],")
+            .append("C=['#E91E63','#8E24AA','#FB8C00','#00897B','#1E88E5','#43A047',")
+            .append("'#D81B60','#5E35B1','#00ACC1','#F4511E','#3949AB','#7CB342',")
+            .append("'#AD1457','#00838F'],i=0,p=0,e=document.getElementById('tag');")
+            .append("function pick(){var n;do{n=Math.floor(Math.random()*C.length);}while(n===p);")
+            .append("p=n;return C[n];}")
+            .append("setInterval(function(){e.style.opacity=0;setTimeout(function(){")
+            .append("i=(i+1)%4;e.textContent=L[i];e.style.color=pick();e.style.opacity=1;},450);},2500);</script>")
             .append("<div class=profile>👤 ")
             .append(TextUtils.htmlEncode(activeProfileLabel())).append("</div><div class=g>");
         for (String[] site : sites) {
@@ -774,8 +814,10 @@ public class MainActivity extends Activity {
         if (!q.contains(" ") && q.contains(".")) {
             load(q.startsWith("http") ? q : "https://" + q);
         } else {
-            try { load("https://www.google.com/search?q=" + URLEncoder.encode(q, "UTF-8")); }
-            catch (Exception e) { load("https://www.google.com/search?q=" + q); }
+            String enc;
+            try { enc = URLEncoder.encode(q, "UTF-8"); }
+            catch (Exception e) { enc = q; }
+            load(searchEngineTemplate().replace("%s", enc));
         }
     }
 
@@ -1066,8 +1108,81 @@ public class MainActivity extends Activity {
         };
     }
 
+    private int searchEngineIndex() {
+        String name = prefs.getString("search_engine", "Google");
+        for (int i = 0; i < SEARCH_ENGINES.length; i++)
+            if (SEARCH_ENGINES[i][0].equals(name)) return i;
+        return 0;  // Google default / unknown value fallback
+    }
+    private String searchEngineName() { return SEARCH_ENGINES[searchEngineIndex()][0]; }
+    private String searchEngineTemplate() { return SEARCH_ENGINES[searchEngineIndex()][1]; }
+
+    // Official favicon for a domain via Google's s2 service, cached in
+    // memory; fetched off-thread once, then the picker row redraws.
+    private void loadFavicon(String domain, ArrayAdapter<String> adapter) {
+        if (faviconCache.containsKey(domain) || faviconFetching.contains(domain)) return;
+        faviconFetching.add(domain);
+        new Thread(() -> {
+            Bitmap bmp = null;
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(
+                    "https://www.google.com/s2/favicons?domain=" + domain + "&sz=64")
+                    .openConnection();
+                c.setConnectTimeout(6000); c.setReadTimeout(6000);
+                try (InputStream in = c.getInputStream()) {
+                    bmp = BitmapFactory.decodeStream(in);
+                }
+            } catch (Exception ignored) {}
+            final Bitmap got = bmp;
+            runOnUiThread(() -> {
+                faviconFetching.remove(domain);
+                if (got != null) {
+                    faviconCache.put(domain, got);
+                    adapter.notifyDataSetChanged();
+                }
+            });
+        }).start();
+    }
+
+    private void showSearchEngineDialog() {
+        String[] names = new String[SEARCH_ENGINES.length];
+        int cur = searchEngineIndex();
+        for (int i = 0; i < SEARCH_ENGINES.length; i++)
+            names[i] = (i == cur ? "\u25cf " : "\u25cb ") + SEARCH_ENGINES[i][0]
+                + (i == 0 ? " (default)" : "");
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(
+                this, android.R.layout.simple_list_item_1, names) {
+            @Override public View getView(int pos, View convert, ViewGroup parent) {
+                TextView tv = (TextView) super.getView(pos, convert, parent);
+                String domain = SEARCH_ENGINES[pos][2];
+                Bitmap bmp = faviconCache.get(domain);
+                if (bmp != null) {
+                    BitmapDrawable icon = new BitmapDrawable(getResources(), bmp);
+                    int s = dp(28);
+                    icon.setBounds(0, 0, s, s);
+                    tv.setCompoundDrawables(icon, null, null, null);
+                } else {
+                    tv.setCompoundDrawables(null, null, null, null);
+                    loadFavicon(domain, this);
+                }
+                tv.setCompoundDrawablePadding(dp(14));
+                tv.setPadding(dp(18), dp(11), dp(18), dp(11));
+                tv.setTextColor(themeFg());
+                tv.setTextSize(16);
+                tv.setTypeface(cursive(false));
+                return tv;
+            }
+        };
+        dialog().setTitle("Search engine \u2014 " + searchEngineName())
+            .setIcon(R.drawable.ic_menu_find)
+            .setAdapter(adapter, (d, i) -> {
+                prefs.edit().putString("search_engine", SEARCH_ENGINES[i][0]).apply();
+                toast("Search engine: " + SEARCH_ENGINES[i][0]);
+            }).setNegativeButton("Close", null).show();
+    }
+
     private void showMenu() {
-        String[] items = {"About",
+        String[] items = {"About", "💖 Donate",
             "Check for updates (" + APP_VERSION + ")",
             "Add bookmark", "Bookmarks", "History", "Find in page",
             (night ? "Day mode" : "Night mode"),
@@ -1083,9 +1198,11 @@ public class MainActivity extends Activity {
             (antiTrack ? "Anti-tracking: ON" : "Anti-tracking: OFF"),
             (locationOn ? "Location: ON" : "Location: OFF"),
             "Homepage: " + homepageLabel(),
+            "Search engine: " + searchEngineName(),
             "Export settings", "Import settings",
             "Share page", "Copy URL", "Send feedback", "Clear data…"};
-        int[] icons = {R.drawable.ic_menu_about, R.drawable.ic_menu_update,
+        int[] icons = {R.drawable.ic_menu_about, R.drawable.ic_menu_feedback,
+            R.drawable.ic_menu_update,
             R.drawable.ic_menu_bookmark_add, R.drawable.ic_menu_bookmarks,
             R.drawable.ic_menu_history, R.drawable.ic_menu_find,
             night ? R.drawable.ic_menu_day : R.drawable.ic_menu_night,
@@ -1094,6 +1211,7 @@ public class MainActivity extends Activity {
             R.drawable.ic_menu_proxy, R.drawable.ic_menu_dns,
             R.drawable.ic_menu_adult, R.drawable.ic_menu_antitrack,
             R.drawable.ic_menu_location, R.drawable.ic_menu_homepage,
+            R.drawable.ic_menu_find,
             R.drawable.ic_menu_export, R.drawable.ic_menu_import,
             R.drawable.ic_menu_share, R.drawable.ic_menu_share,
             R.drawable.ic_menu_feedback, R.drawable.ic_menu_clear};
@@ -1102,40 +1220,42 @@ public class MainActivity extends Activity {
             .setAdapter(iconAdapter(items, icons), (d, i) -> {
             switch (i) {
                 case 0: showAbout(); break;
-                case 1: checkForUpdates(true); break;
-                case 2: {
+                case 1: showDonate(); break;
+                case 2: checkForUpdates(true); break;
+                case 3: {
                     String u = web().getUrl();
                     if (u != null && !u.startsWith("dex://")) {
                         List<String[]> b = readList("bookmarks");
                         b.add(0, new String[]{TextUtils.isEmpty(web().getTitle()) ? u : web().getTitle(), u});
                         writeList("bookmarks", b); toast("Bookmarked");
                     } break; }
-                case 3: showList("bookmarks", "Bookmarks"); break;
-                case 4: showList("history", "History"); break;
-                case 5: findInPage(); break;
-                case 6: night = !night; prefs.edit().putBoolean("night", night).apply(); saveTabs(); recreate(); break;
-                case 7: desktop = !desktop; prefs.edit().putBoolean("desktop", desktop).apply();
+                case 4: showList("bookmarks", "Bookmarks"); break;
+                case 5: showList("history", "History"); break;
+                case 6: findInPage(); break;
+                case 7: night = !night; prefs.edit().putBoolean("night", night).apply(); saveTabs(); recreate(); break;
+                case 8: desktop = !desktop; prefs.edit().putBoolean("desktop", desktop).apply();
                         for (WebView w : tabs) { applyUa(w.getSettings()); w.reload(); } break;
-                case 8: adblock = !adblock; prefs.edit().putBoolean("adblock", adblock).apply();
+                case 9: adblock = !adblock; prefs.edit().putBoolean("adblock", adblock).apply();
                         toast("Ad-block " + (adblock ? "ON" : "OFF")); web().reload(); break;
-                case 9: showProfiles(); break;
-                case 10: showProxyDialog(); break;
-                case 11: showDnsDialog(); break;
-                case 12: blockAdult = !blockAdult; prefs.edit().putBoolean("block_adult", blockAdult).apply();
+                case 10: showProfiles(); break;
+                case 11: showProxyDialog(); break;
+                case 12: showDnsDialog(); break;
+                case 13: blockAdult = !blockAdult; prefs.edit().putBoolean("block_adult", blockAdult).apply();
                         toast("🔞 Adult filter " + (blockAdult ? "ON — tip: AdGuard Family DNS blocks even more" : "OFF"));
                         web().reload(); break;
-                case 13: antiTrack = !antiTrack; prefs.edit().putBoolean("anti_track", antiTrack).apply();
+                case 14: antiTrack = !antiTrack; prefs.edit().putBoolean("anti_track", antiTrack).apply();
                         for (WebView w : tabs) activeCookieManager().setAcceptThirdPartyCookies(w, !antiTrack);
                         toast("🕵️ Anti-tracking " + (antiTrack ? "ON" : "OFF")); web().reload(); break;
-                case 14: locationOn = !locationOn; prefs.edit().putBoolean("location_on", locationOn).apply();
+                case 15: locationOn = !locationOn; prefs.edit().putBoolean("location_on", locationOn).apply();
                         toast("📍 Location " + (locationOn ? "ON (sites will ask)" : "OFF (all sites denied)")); break;
-                case 15: showHomepageDialog(); break;
-                case 16: exportSettings(); break;
-                case 17: importSettings(); break;
-                case 18: sharePage(); break;
-                case 19: copyUrl(); break;
-                case 20: showFeedback(); break;
-                case 21: showClearData(); break;
+                case 16: showHomepageDialog(); break;
+                case 17: showSearchEngineDialog(); break;
+                case 18: exportSettings(); break;
+                case 19: importSettings(); break;
+                case 20: sharePage(); break;
+                case 21: copyUrl(); break;
+                case 22: showFeedback(); break;
+                case 23: showClearData(); break;
             }
         }).show();
     }
@@ -1163,6 +1283,9 @@ public class MainActivity extends Activity {
         box.addView(aboutLink("🐙 GitHub: @XDOTDEX", "https://github.com/XDOTDEX"));
         box.addView(aboutLink("🌍 Website: dexterbots.eu.cc/dex-browser",
                 "https://dexterbots.eu.cc/dex-browser/"));
+        TextView donateLink = aboutLink("💖 Donate — support DexBrowser", "");
+        donateLink.setOnClickListener(v -> showDonate());
+        box.addView(donateLink);
         box.addView(aboutLink("Icons designed by Flaticon (Freepik) — flaticon.com",
                 "https://www.flaticon.com/"));
         dialog().setTitle("About DexBrowser").setIcon(R.drawable.ic_menu_about)
@@ -1183,11 +1306,71 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    // ---------- Donate ----------
+    private void showDonate() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(20);
+        box.setPadding(pad, dp(8), pad, dp(4));
+        TextView intro = new TextView(this);
+        intro.setText("💖 DexBrowser is free and open source.\n"
+            + "If it helps you, a small donation keeps it growing. Thank you!\n\n"
+            + "Use the Copy button under an option:");
+        intro.setTextSize(15);
+        intro.setTextColor(themeFg());
+        box.addView(intro);
+        box.addView(donateRow("🟨 Binance Agentic Wallet ID",
+            DONATE_BINANCE_AGENTIC_WALLET_ID));
+        box.addView(donateRow("🟡 BSC / BNB (BEP-20)", DONATE_BSC));
+        box.addView(donateRow("🟣 Solana", DONATE_SOLANA));
+        TextView tg = aboutLink("✈️ Telegram: @DexterBotsHub", "https://t.me/DexterBotsHub");
+        box.addView(tg);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        dialog().setTitle("💖 Donate").setIcon(R.drawable.ic_menu_feedback)
+            .setView(scroll)
+            .setNegativeButton("Close", null).show();
+    }
+
+    private View donateRow(String label, String address) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, dp(12), 0, dp(4));
+        TextView t = new TextView(this);
+        t.setText(label + "\n" + address);
+        t.setTextSize(14);
+        t.setTextColor(themeAccent());
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setTextIsSelectable(true);
+        row.addView(t);
+        Button copy = new Button(this);
+        copy.setText("⧉ Copy");
+        copy.setAllCaps(false);
+        copy.setTextSize(15);
+        copy.setTypeface(cursive(true));
+        copy.setTextColor(night ? 0xFFFFFFFF : 0xFF3B174F);
+        copy.setBackground(pillBg(night ? 0xFFAD1457 : 0xFFF48FB1, dp(18)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(40));
+        lp.topMargin = dp(8);
+        copy.setLayoutParams(lp);
+        copy.setPadding(dp(22), 0, dp(22), 0);
+        View.OnClickListener copyAction = v -> {
+            ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                .setPrimaryClip(ClipData.newPlainText(label, address));
+            toast("💖 " + label + " copied");
+        };
+        copy.setOnClickListener(copyAction);
+        t.setOnClickListener(copyAction);
+        row.addView(copy);
+        return row;
+    }
+
     // ---------- In-app update check ----------
     // Checks GitHub Releases (max once/day automatically, anytime manually
     // from the menu). Never installs silently: if a newer version exists,
-    // the user taps Download and gets the APK from the website, then
-    // installs it themselves.
+    // the user taps Download, the APK downloads in-app via DownloadManager
+    // (no website), and the system installer opens for their confirmation.
     private void checkForUpdates(boolean manual) {
         long now = System.currentTimeMillis();
         if (!manual && now - prefs.getLong("last_update_check", 0) < 24L * 60 * 60 * 1000)
@@ -1234,9 +1417,10 @@ public class MainActivity extends Activity {
                         + (notes.isEmpty()
                             ? "Bug fixes and improvements."
                             : notes)
-                        + "\n\nTap Download to get the new version from the website, "
-                        + "then install the APK. Your profiles, logins and "
-                        + "settings stay as they are.");
+                        + "\n\nTap Download — the APK downloads inside "
+                        + "DexBrowser (no website), then the installer "
+                        + "opens. Your profiles, logins and settings "
+                        + "stay as they are.");
                     msg.setTextSize(15);
                     int pad = dp(20);
                     msg.setPadding(pad, dp(8), pad, dp(4));
@@ -1245,7 +1429,7 @@ public class MainActivity extends Activity {
                     dialog()
                         .setTitle("🔄 Update available")
                         .setView(scroll)
-                        .setPositiveButton("⬇️ Download", (d, i) -> newTab(UPDATE_DOWNLOAD_URL))
+                        .setPositiveButton("⬇️ Download", (d, i) -> downloadUpdate(tag))
                         .setNegativeButton("Later", null)
                         .show();
                 } else if (manual) {
@@ -1255,6 +1439,244 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+
+    // ---------- In-app update download + installer ----------
+    private File updateFile(String fileName) {
+        File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        return dir == null ? null : new File(dir, fileName);
+    }
+
+    private void registerUpdateReceiver() {
+        if (updateReceiverRegistered) return;
+        updateReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                long id = intent.getLongExtra(
+                    DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                if (id != -1 && id == prefs.getLong("update_download_id", -1))
+                    handleUpdateDownloadComplete(id);
+            }
+        };
+        IntentFilter filter =
+            new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (Build.VERSION.SDK_INT >= 33)
+            registerReceiver(updateReceiver, filter, Context.RECEIVER_EXPORTED);
+        else
+            registerReceiver(updateReceiver, filter);
+        updateReceiverRegistered = true;
+    }
+
+    private void downloadUpdate(String tag) {
+        // Already downloaded but waiting on install permission / installer?
+        String pendingFile = prefs.getString("pending_install_file", "");
+        if (!pendingFile.isEmpty()) {
+            File f = updateFile(pendingFile);
+            if (f != null && f.exists() && f.length() > 0) {
+                openInstaller(f);
+                return;
+            }
+            prefs.edit().remove("pending_install_file").apply();
+        }
+        long existingId = prefs.getLong("update_download_id", -1);
+        if (existingId != -1) {
+            int[] st = queryUpdateDownload(existingId);
+            if (st != null && (st[0] == DownloadManager.STATUS_PENDING
+                    || st[0] == DownloadManager.STATUS_RUNNING
+                    || st[0] == DownloadManager.STATUS_PAUSED)) {
+                toast("⬇️ Update already downloading… "
+                    + (st[2] > 0 ? (st[1] * 100 / st[2]) + "%" : ""));
+                pollUpdateProgress(existingId);
+                return;
+            }
+            if (st != null && st[0] == DownloadManager.STATUS_SUCCESSFUL) {
+                handleUpdateDownloadComplete(existingId);
+                return;
+            }
+            prefs.edit().remove("update_download_id").apply();
+        }
+        String safeTag = tag.replaceAll("[^A-Za-z0-9._-]", "");
+        if (safeTag.isEmpty()) safeTag = "latest";
+        String fileName = "DexBrowser-" + safeTag + ".apk";
+        File old = updateFile(fileName);
+        if (old != null && old.exists()) old.delete();
+        try {
+            DownloadManager.Request r =
+                new DownloadManager.Request(Uri.parse(UPDATE_APK_URL));
+            r.setMimeType("application/vnd.android.package-archive");
+            r.setTitle("DexBrowser " + tag);
+            r.setDescription("Downloading DexBrowser update…");
+            r.setNotificationVisibility(
+                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            r.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI
+                | DownloadManager.Request.NETWORK_MOBILE);
+            r.setAllowedOverRoaming(true);
+            r.setDestinationInExternalFilesDir(
+                this, Environment.DIRECTORY_DOWNLOADS, fileName);
+            long id = ((DownloadManager) getSystemService(DOWNLOAD_SERVICE))
+                .enqueue(r);
+            prefs.edit()
+                .putLong("update_download_id", id)
+                .putString("update_download_file", fileName)
+                .putString("update_download_tag", tag)
+                .apply();
+            toast("⬇️ Downloading DexBrowser " + tag + "… 0%");
+            pollUpdateProgress(id);
+        } catch (Exception e) {
+            toast("⬇️ Update download failed — please try again");
+        }
+    }
+
+    // Returns {status, bytesDownloaded, totalBytes, reason} or null.
+    private int[] queryUpdateDownload(long id) {
+        Cursor c = null;
+        try {
+            DownloadManager dm =
+                (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            c = dm.query(new DownloadManager.Query().setFilterById(id));
+            if (c != null && c.moveToFirst()) {
+                return new int[]{
+                    c.getInt(c.getColumnIndexOrThrow(
+                        DownloadManager.COLUMN_STATUS)),
+                    (int) c.getLong(c.getColumnIndexOrThrow(
+                        DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
+                    (int) c.getLong(c.getColumnIndexOrThrow(
+                        DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
+                    c.getInt(c.getColumnIndexOrThrow(
+                        DownloadManager.COLUMN_REASON))
+                };
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        return null;
+    }
+
+    private void pollUpdateProgress(final long id) {
+        if (updatePolling) return;
+        updatePolling = true;
+        new Thread(() -> {
+            int lastMilestone = 0;
+            try {
+                while (prefs.getLong("update_download_id", -1) == id) {
+                    int[] st = queryUpdateDownload(id);
+                    if (st == null) break;
+                    if (st[0] == DownloadManager.STATUS_SUCCESSFUL
+                            || st[0] == DownloadManager.STATUS_FAILED) {
+                        runOnUiThread(() -> handleUpdateDownloadComplete(id));
+                        break;
+                    }
+                    if (st[2] > 0) {
+                        int pct = st[1] * 100 / st[2];
+                        int milestone = pct >= 75 ? 75
+                            : pct >= 50 ? 50 : pct >= 25 ? 25 : 0;
+                        if (milestone > lastMilestone) {
+                            lastMilestone = milestone;
+                            final int m = milestone;
+                            runOnUiThread(() -> toast(
+                                "⬇️ Downloading update… " + m + "%"));
+                        }
+                    }
+                    Thread.sleep(700);
+                }
+            } catch (Exception ignored) {
+            } finally {
+                updatePolling = false;
+            }
+        }).start();
+    }
+
+    private void handleUpdateDownloadComplete(long id) {
+        if (prefs.getLong("update_download_id", -1) != id) return;
+        int[] st = queryUpdateDownload(id);
+        if (st == null) return;
+        if (st[0] == DownloadManager.STATUS_SUCCESSFUL) {
+            String fileName = prefs.getString("update_download_file", "");
+            File f = fileName.isEmpty() ? null : updateFile(fileName);
+            prefs.edit().remove("update_download_id").apply();
+            if (f != null && f.exists() && f.length() > 0) {
+                prefs.edit().putString("pending_install_file",
+                    fileName).apply();
+                toast("✅ Download complete — opening installer…");
+                openInstaller(f);
+            } else {
+                toast("⬇️ Update download failed — please try again");
+            }
+        } else if (st[0] == DownloadManager.STATUS_FAILED) {
+            prefs.edit().remove("update_download_id").apply();
+            toast("⬇️ Update download failed (reason " + st[3]
+                + ") — please try again");
+        }
+    }
+
+    private void openInstaller(File apk) {
+        if (Build.VERSION.SDK_INT >= 26
+                && !getPackageManager().canRequestPackageInstalls()) {
+            prefs.edit().putString("pending_install_file",
+                apk.getName()).apply();
+            awaitingInstallPermission = true;
+            toast("Allow DexBrowser to install updates, then come back");
+            try {
+                startActivity(new Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                toast("Open Settings → Apps → DexBrowser → "
+                    + "Install unknown apps, allow it, then tap Download again");
+            }
+            return;
+        }
+        awaitingInstallPermission = false;
+        prefs.edit().remove("pending_install_file").apply();
+        Uri uri = Uri.parse("content://" + getPackageName()
+            + ".fileprovider/updates/" + Uri.encode(apk.getName()));
+        Intent install = new Intent(Intent.ACTION_VIEW);
+        install.setDataAndType(uri,
+            "application/vnd.android.package-archive");
+        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+            | Intent.FLAG_ACTIVITY_NEW_TASK);
+        install.setClipData(ClipData.newUri(
+            getContentResolver(), "DexBrowser update", uri));
+        try {
+            startActivity(install);
+        } catch (Exception e) {
+            prefs.edit().putString("pending_install_file",
+                apk.getName()).apply();
+            toast("Could not open installer — tap Download to try again");
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (awaitingInstallPermission) {
+            if (Build.VERSION.SDK_INT < 26
+                    || getPackageManager().canRequestPackageInstalls()) {
+                String pendingFile =
+                    prefs.getString("pending_install_file", "");
+                File f = pendingFile.isEmpty()
+                    ? null : updateFile(pendingFile);
+                if (f != null && f.exists() && f.length() > 0) {
+                    openInstaller(f);
+                    return;
+                }
+                awaitingInstallPermission = false;
+            } else {
+                awaitingInstallPermission = false;
+                toast("Install permission not allowed — tap Download "
+                    + "again after allowing it");
+                return;
+            }
+        }
+        // Download finished (or is still running) while we were away?
+        long id = prefs.getLong("update_download_id", -1);
+        if (id != -1) {
+            int[] st = queryUpdateDownload(id);
+            if (st != null && (st[0] == DownloadManager.STATUS_SUCCESSFUL
+                    || st[0] == DownloadManager.STATUS_FAILED))
+                handleUpdateDownloadComplete(id);
+            else if (st != null)
+                pollUpdateProgress(id);
+        }
+    }
 
     // Release notes are Markdown on GitHub; strip the markup so the
     // in-app "What's new / Fixed" list reads cleanly. Capped so a huge
@@ -1959,6 +2381,10 @@ public class MainActivity extends Activity {
         if (web().canGoBack()) web().goBack(); else super.onBackPressed();
     }
     @Override protected void onDestroy() {
+        if (updateReceiverRegistered) {
+            try { unregisterReceiver(updateReceiver); } catch (Exception ignored) {}
+            updateReceiverRegistered = false;
+        }
         stopDnsProxy();
         for (WebView w : tabs) w.destroy();
         super.onDestroy();
