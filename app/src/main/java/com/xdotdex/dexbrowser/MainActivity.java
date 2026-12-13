@@ -348,7 +348,7 @@ public class MainActivity extends Activity {
             "🏠 Reset to DexBrowser home (shortcuts)",
             "＋ Add shortcut to home grid",
             "🗑️ Remove a custom shortcut"};
-        new AlertDialog.Builder(this).setTitle("🏠 Homepage")
+        new AlertDialog.Builder(this).setTitle("Homepage").setIcon(R.drawable.ic_menu_homepage)
             .setItems(options, (d, i) -> {
                 if (i == 0) showSetHomepage();
                 else if (i == 1) {
@@ -558,7 +558,7 @@ public class MainActivity extends Activity {
             String t = tabs.get(i).getTitle();
             names[i] = (i == current ? "● " : "○ ") + (TextUtils.isEmpty(t) ? "Home" : t);
         }
-        new AlertDialog.Builder(this).setTitle("Tabs").setItems(names, (d, i) -> { current = i; showCurrent(); })
+        new AlertDialog.Builder(this).setTitle("Tabs").setIcon(R.drawable.ic_menu_tabs).setItems(names, (d, i) -> { current = i; showCurrent(); })
             .setPositiveButton("New tab", (d, i) -> newTab(HOME))
             .setNeutralButton("Close current", (d, i) -> {
                 if (tabs.size() > 1) { tabs.remove(current).destroy(); current = Math.max(0, current - 1); showCurrent(); }
@@ -567,7 +567,7 @@ public class MainActivity extends Activity {
 
     private void findInPage() {
         EditText e = new EditText(this); e.setHint("Find in page");
-        new AlertDialog.Builder(this).setTitle("Find").setView(e)
+        new AlertDialog.Builder(this).setTitle("Find in page").setIcon(R.drawable.ic_menu_find).setView(e)
             .setPositiveButton("Find", (d, i) -> web().findAllAsync(e.getText().toString()))
             .setNeutralButton("Next", (d, i) -> web().findNext(true))
             .setNegativeButton("Close", (d, i) -> web().clearMatches()).show();
@@ -658,7 +658,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < DNS_PRESETS.length; i++)
             names[i] = (DNS_PRESETS[i][0].equals(dnsLabel()) ? "● " : "○ ") + DNS_PRESETS[i][0];
         names[DNS_PRESETS.length] = "✏️ Custom DNS (personal DoH URL)…";
-        new AlertDialog.Builder(this).setTitle("🌍 DNS — " + dnsLabel())
+        new AlertDialog.Builder(this).setTitle("DNS — " + dnsLabel()).setIcon(R.drawable.ic_menu_dns)
             .setItems(names, (d, i) -> {
                 if (i < DNS_PRESETS.length) {
                     prefs.edit().putString("dns_name", DNS_PRESETS[i][0])
@@ -744,7 +744,7 @@ public class MainActivity extends Activity {
         note.setPadding(0, dp(8), 0, 0);
         box.addView(note);
 
-        new AlertDialog.Builder(this).setTitle("🌐 Proxy").setView(box)
+        new AlertDialog.Builder(this).setTitle("Proxy").setIcon(R.drawable.ic_menu_proxy).setView(box)
             .setPositiveButton("Apply", (d, i) -> {
                 String host = hostIn.getText().toString().trim()
                         .replaceFirst("(?i)^https?://", "").replaceAll("/.*$", "");
@@ -777,26 +777,54 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel", null).show();
     }
 
+    // Menu rows with Flaticon icons (res/drawable/ic_menu_*.png, credit in
+    // About + README) instead of emoji.
+    private ArrayAdapter<String> iconAdapter(String[] items, int[] icons) {
+        return new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, items) {
+            @Override public View getView(int pos, View convert, ViewGroup parent) {
+                TextView t = (TextView) super.getView(pos, convert, parent);
+                t.setCompoundDrawablesWithIntrinsicBounds(icons[pos], 0, 0, 0);
+                t.setCompoundDrawablePadding(dp(14));
+                t.setPadding(dp(18), dp(10), dp(18), dp(10));
+                return t;
+            }
+        };
+    }
+
     private void showMenu() {
-        String[] items = {"ℹ️ About",
-            "🔄 Check for updates (" + APP_VERSION + ")",
-            "★ Add bookmark", "Bookmarks", "History", "Find in page",
-            (night ? "☀ Day mode" : "🌙 Night mode"),
-            (desktop ? "📱 Mobile mode" : "🖥 Desktop mode"),
-            (adblock ? "🛡 Ad-block: ON" : "🛡 Ad-block: OFF"),
-            "👤 Profiles: " + activeProfileLabel(),
+        String[] items = {"About",
+            "Check for updates (" + APP_VERSION + ")",
+            "Add bookmark", "Bookmarks", "History", "Find in page",
+            (night ? "Day mode" : "Night mode"),
+            (desktop ? "Mobile mode" : "Desktop mode"),
+            (adblock ? "Ad-block: ON" : "Ad-block: OFF"),
+            "Profiles: " + activeProfileLabel(),
             (prefs.getBoolean("proxy_enabled", false)
-                ? "🌐 Proxy: ON (" + prefs.getString("proxy_type", "http").toUpperCase() + " "
+                ? "Proxy: ON (" + prefs.getString("proxy_type", "http").toUpperCase() + " "
                   + prefs.getString("proxy_host", "") + ":" + prefs.getInt("proxy_port", 0) + ")"
-                : "🌐 Proxy: OFF"),
-            "🌍 DNS: " + dnsLabel(),
-            (blockAdult ? "🔞 Block adult content: ON" : "🔞 Block adult content: OFF"),
-            (antiTrack ? "🕵️ Anti-tracking: ON" : "🕵️ Anti-tracking: OFF"),
-            (locationOn ? "📍 Location: ON" : "📍 Location: OFF"),
-            "🏠 Homepage: " + homepageLabel(),
-            "💾 Export settings", "📥 Import settings",
-            "Share page", "🧹 Clear data…"};
-        new AlertDialog.Builder(this).setTitle("DexBrowser").setItems(items, (d, i) -> {
+                : "Proxy: OFF"),
+            "DNS: " + dnsLabel(),
+            (blockAdult ? "Block adult content: ON" : "Block adult content: OFF"),
+            (antiTrack ? "Anti-tracking: ON" : "Anti-tracking: OFF"),
+            (locationOn ? "Location: ON" : "Location: OFF"),
+            "Homepage: " + homepageLabel(),
+            "Export settings", "Import settings",
+            "Share page", "Send feedback", "Clear data…"};
+        int[] icons = {R.drawable.ic_menu_about, R.drawable.ic_menu_update,
+            R.drawable.ic_menu_bookmark_add, R.drawable.ic_menu_bookmarks,
+            R.drawable.ic_menu_history, R.drawable.ic_menu_find,
+            night ? R.drawable.ic_menu_day : R.drawable.ic_menu_night,
+            desktop ? R.drawable.ic_menu_mobile : R.drawable.ic_menu_desktop,
+            R.drawable.ic_menu_adblock, R.drawable.ic_menu_profiles,
+            R.drawable.ic_menu_proxy, R.drawable.ic_menu_dns,
+            R.drawable.ic_menu_adult, R.drawable.ic_menu_antitrack,
+            R.drawable.ic_menu_location, R.drawable.ic_menu_homepage,
+            R.drawable.ic_menu_export, R.drawable.ic_menu_import,
+            R.drawable.ic_menu_share, R.drawable.ic_menu_feedback,
+            R.drawable.ic_menu_clear};
+        new AlertDialog.Builder(this).setTitle("DexBrowser")
+            .setIcon(R.drawable.ic_menu_settings)
+            .setAdapter(iconAdapter(items, icons), (d, i) -> {
             switch (i) {
                 case 0: showAbout(); break;
                 case 1: checkForUpdates(true); break;
@@ -833,7 +861,8 @@ public class MainActivity extends Activity {
                     Intent s = new Intent(Intent.ACTION_SEND); s.setType("text/plain");
                     s.putExtra(Intent.EXTRA_TEXT, web().getUrl());
                     startActivity(Intent.createChooser(s, "Share")); break; }
-                case 19: showClearData(); break;
+                case 19: showFeedback(); break;
+                case 20: showClearData(); break;
             }
         }).show();
     }
@@ -861,9 +890,12 @@ public class MainActivity extends Activity {
         box.addView(aboutLink("🐙 GitHub: @XDOTDEX", "https://github.com/XDOTDEX"));
         box.addView(aboutLink("🌍 Website: dexterbots.eu.cc/dex-browser",
                 "https://dexterbots.eu.cc/dex-browser/"));
-        new AlertDialog.Builder(this).setTitle("ℹ️ About DexBrowser")
+        box.addView(aboutLink("Icons designed by Flaticon (Freepik) — flaticon.com",
+                "https://www.flaticon.com/"));
+        new AlertDialog.Builder(this).setTitle("About DexBrowser").setIcon(R.drawable.ic_menu_about)
             .setView(box)
             .setPositiveButton("🔄 Check for updates", (d, i) -> checkForUpdates(true))
+            .setNeutralButton("💬 Send feedback", (d, i) -> showFeedback())
             .setNegativeButton("Close", null).show();
     }
 
@@ -890,6 +922,8 @@ public class MainActivity extends Activity {
         if (manual) toast("🔄 Checking for updates…");
         new Thread(() -> {
             String latest = null;
+            String releaseBody = "";
+            String releaseName = "";
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(UPDATE_API).openConnection();
                 c.setConnectTimeout(8000);
@@ -903,23 +937,40 @@ public class MainActivity extends Activity {
                         String line;
                         while ((line = r.readLine()) != null) sb.append(line);
                     }
-                    latest = new JSONObject(sb.toString()).optString("tag_name", "").trim();
+                    JSONObject rel = new JSONObject(sb.toString());
+                    latest = rel.optString("tag_name", "").trim();
+                    releaseName = rel.optString("name", "").trim();
+                    releaseBody = rel.optString("body", "").trim();
                 }
                 c.disconnect();
             } catch (Exception ignored) {}
             final String tag = latest;
+            final String notes = cleanChangelog(releaseBody);
+            final String relName = releaseName;
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 if (tag == null || tag.isEmpty()) {
                     if (manual) toast("🔄 Could not check for updates (no connection?)");
                 } else if (isNewerVersion(tag, APP_VERSION)) {
+                    TextView msg = new TextView(this);
+                    msg.setText("DexBrowser " + tag + " is available.\n"
+                        + "You are on " + APP_VERSION + ".\n\n"
+                        + "✨ What's new / Fixed"
+                        + (relName.isEmpty() ? "" : " — " + relName) + "\n\n"
+                        + (notes.isEmpty()
+                            ? "Bug fixes and improvements."
+                            : notes)
+                        + "\n\nTap Download to get the new version from the website, "
+                        + "then install the APK. Your profiles, logins and "
+                        + "settings stay as they are.");
+                    msg.setTextSize(15);
+                    int pad = dp(20);
+                    msg.setPadding(pad, dp(8), pad, dp(4));
+                    ScrollView scroll = new ScrollView(this);
+                    scroll.addView(msg);
                     new AlertDialog.Builder(this)
                         .setTitle("🔄 Update available")
-                        .setMessage("DexBrowser " + tag + " is available.\n"
-                            + "You are on " + APP_VERSION + ".\n\n"
-                            + "Tap Download to get the new version from the website, "
-                            + "then install the APK. Your profiles, logins and "
-                            + "settings stay as they are.")
+                        .setView(scroll)
                         .setPositiveButton("⬇️ Download", (d, i) -> newTab(UPDATE_DOWNLOAD_URL))
                         .setNegativeButton("Later", null)
                         .show();
@@ -928,6 +979,188 @@ public class MainActivity extends Activity {
                 }
             });
         }).start();
+    }
+
+
+    // Release notes are Markdown on GitHub; strip the markup so the
+    // in-app "What's new / Fixed" list reads cleanly. Capped so a huge
+    // release body cannot bloat the dialog (it scrolls anyway).
+    private String cleanChangelog(String body) {
+        if (body == null) return "";
+        String t = body.replace("\r\n", "\n")
+            .replaceAll("(?m)^#{1,6}\\s*", "")
+            .replaceAll("\\*\\*([^*]+)\\*\\*", "$1")
+            .replaceAll("__([^_]+)__", "$1")
+            .replaceAll("\\[([^\\]]+)\\]\\([^)]+\\)", "$1")
+            .replaceAll("`([^`]+)`", "$1")
+            .replaceAll("(?m)^\\s*[-*+]\\s+", "• ")
+            .trim();
+        if (t.length() > 4000) t = t.substring(0, 4000).trim() + "\n…";
+        return t;
+    }
+
+    // ---------- Feedback ----------
+    // Primary: sends directly in-app to the creator (server forwards it
+    // to his Telegram bot; no token in the app). Fallbacks: prefilled
+    // GitHub issue, or Telegram channel (text copied, ready to paste).
+    private static final String FEEDBACK_URL =
+        "https://dexterbots.eu.cc/dex-browser/feedback";
+    private void showFeedback() {
+        EditText input = new EditText(this);
+        input.setHint("Describe the problem or your suggestion…\n"
+            + "e.g. DNS stops working after switching profile");
+        input.setMinLines(4);
+        input.setGravity(Gravity.TOP);
+        int pad = dp(20);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, dp(8), pad, dp(4));
+        box.addView(input);
+        new AlertDialog.Builder(this)
+            .setTitle("Send feedback").setIcon(R.drawable.ic_menu_feedback)
+            .setMessage("Found a problem or want a feature? Tap Send — "
+                + "it goes straight to the creator.")
+            .setView(box)
+            .setPositiveButton("🚀 Send", (d, i) ->
+                sendFeedbackDirect(input.getText().toString().trim()))
+            .setNeutralButton("🐙 GitHub", (d, i) ->
+                openFeedbackIssue(input.getText().toString().trim()))
+            .setNegativeButton("✈️ Telegram", (d, i) -> {
+                String text = input.getText().toString().trim();
+                if (!text.isEmpty()) {
+                    ClipboardManager cm = (ClipboardManager)
+                        getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(
+                        ClipData.newPlainText("DexBrowser feedback", text));
+                    toast("Feedback copied — paste it in Telegram");
+                }
+                newTab("https://t.me/DexterBotsHub");
+            })
+            .show();
+    }
+
+    private void sendFeedbackDirect(String text) {
+        if (text.length() < 3) { toast("Write a little more first"); return; }
+        toast("Sending…");
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                JSONObject body = new JSONObject();
+                body.put("text", text);
+                body.put("version", APP_VERSION);
+                body.put("device", Build.MANUFACTURER + " " + Build.MODEL
+                    + " · Android " + Build.VERSION.RELEASE);
+                HttpURLConnection c = (HttpURLConnection)
+                    new URL(FEEDBACK_URL).openConnection();
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(15000);
+                c.setRequestMethod("POST");
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/json");
+                c.getOutputStream().write(body.toString().getBytes("UTF-8"));
+                ok = c.getResponseCode() == 200;
+                c.disconnect();
+            } catch (Exception ignored) {}
+            final boolean sent = ok;
+            runOnUiThread(() -> {
+                if (sent) showThanksAnimation();
+                else toast("Could not send — try GitHub or Telegram");
+            });
+        }).start();
+    }
+
+    // Premium thank-you: animated checkmark, floating hearts, confetti.
+    private void showThanksAnimation() {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xE6101020);
+        LinearLayout center = new LinearLayout(this);
+        center.setOrientation(LinearLayout.VERTICAL);
+        center.setGravity(Gravity.CENTER);
+        TextView check = new TextView(this);
+        check.setText("✓");
+        check.setTextSize(72);
+        check.setTextColor(0xFF2EE66B);
+        check.setGravity(Gravity.CENTER);
+        TextView heart = new TextView(this);
+        heart.setText("💖");
+        heart.setTextSize(54);
+        heart.setGravity(Gravity.CENTER);
+        TextView msg = new TextView(this);
+        msg.setText("Thanks for everything 💖\n"
+            + "Your feedback reached the creator.");
+        msg.setTextSize(20);
+        msg.setTextColor(Color.WHITE);
+        msg.setGravity(Gravity.CENTER);
+        msg.setPadding(dp(24), dp(12), dp(24), dp(24));
+        center.addView(check);
+        center.addView(heart);
+        center.addView(msg);
+        root.addView(center, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT));
+        Random rnd = new Random();
+        String[] glyphs = {"💖", "💗", "✨", "●", "●", "💛"};
+        int[] colors = {0xFFFF5C8A, 0xFFFFC94D, 0xFF4DD8FF,
+            0xFF2EE66B, 0xFFB78CFF, 0xFFFF8A5C};
+        int w = getResources().getDisplayMetrics().widthPixels;
+        int h = getResources().getDisplayMetrics().heightPixels;
+        for (int i = 0; i < 36; i++) {
+            TextView p = new TextView(this);
+            p.setText(glyphs[i % glyphs.length]);
+            p.setTextSize(14 + rnd.nextInt(18));
+            p.setTextColor(colors[i % colors.length]);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = rnd.nextInt(Math.max(1, w - dp(40)));
+            lp.topMargin = h / 2 + rnd.nextInt(h / 3);
+            root.addView(p, lp);
+            p.setAlpha(0f);
+            p.animate().alpha(1f)
+                .translationY(-(h / 3f + rnd.nextInt(h / 3)))
+                .translationX((rnd.nextInt(121) - 60) * getResources()
+                    .getDisplayMetrics().density)
+                .rotation(rnd.nextInt(181) - 90)
+                .setStartDelay(rnd.nextInt(500))
+                .setDuration(1600 + rnd.nextInt(600)).start();
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setView(root).create();
+        dialog.show();
+        check.setScaleX(0f); check.setScaleY(0f);
+        check.animate().scaleX(1f).scaleY(1f).rotation(360f)
+            .setDuration(700).start();
+        heart.setScaleX(0f); heart.setScaleY(0f);
+        heart.animate().scaleX(1.25f).scaleY(1.25f)
+            .setStartDelay(350).setDuration(450)
+            .withEndAction(() -> heart.animate()
+                .scaleX(1f).scaleY(1f).setDuration(300).start())
+            .start();
+        msg.setAlpha(0f); msg.setTranslationY(dp(30));
+        msg.animate().alpha(1f).translationY(0f)
+            .setStartDelay(500).setDuration(600).start();
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            root.animate().alpha(0f).setDuration(350)
+                .withEndAction(dialog::dismiss).start();
+        }, 2200);
+    }
+
+    private void openFeedbackIssue(String text) {
+        String title = text.isEmpty() ? "DexBrowser feedback"
+            : text.split("\n")[0].trim();
+        if (title.length() > 80) title = title.substring(0, 80).trim() + "…";
+        String body = (text.isEmpty() ? "(describe the problem here)" : text)
+            + "\n\n---\nApp version: " + APP_VERSION
+            + "\nAndroid: " + Build.VERSION.RELEASE
+            + " (API " + Build.VERSION.SDK_INT + ")"
+            + "\nDevice: " + Build.MANUFACTURER + " " + Build.MODEL;
+        try {
+            newTab("https://github.com/XDOTDEX/dex-browser/issues/new?title="
+                + URLEncoder.encode(title, "UTF-8")
+                + "&body=" + URLEncoder.encode(body, "UTF-8"));
+        } catch (Exception e) {
+            newTab("https://github.com/XDOTDEX/dex-browser/issues/new");
+        }
     }
 
     // Numeric dotted compare, ignoring a leading "v": v1.2 > v1.10? No —
@@ -957,7 +1190,7 @@ public class MainActivity extends Activity {
             "🗑️ Clear browsing data\nCache + history + form data. Logins & passwords stay.",
             "⚠️ Clear everything incl. logins\nCookies, storage & passwords for profile “"
                 + activeProfileLabel() + "”. Accounts will log out."};
-        new AlertDialog.Builder(this).setTitle("🧹 Clear data")
+        new AlertDialog.Builder(this).setTitle("Clear data").setIcon(R.drawable.ic_menu_clear)
             .setItems(options, (d, i) -> {
                 if (i == 0) clearCacheOnly();
                 else if (i == 1) clearBrowsingData();
@@ -1147,7 +1380,7 @@ public class MainActivity extends Activity {
             names[i] = (profiles.get(i)[0].equals(activeProfileId) ? "● " : "○ ")
                     + profiles.get(i)[1];
         new AlertDialog.Builder(this)
-            .setTitle("👤 Profiles (" + profiles.size() + ") — unlimited")
+            .setTitle("Profiles (" + profiles.size() + ") — unlimited").setIcon(R.drawable.ic_menu_profiles)
             .setItems(names, (d, i) -> showProfileOptions(i))
             .setPositiveButton("＋ Add profile", (d, i) -> addProfileDialog())
             .setNegativeButton("Close", null).show();
