@@ -31,8 +31,8 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1
-          name: DexBrowser v1.1 — Pink theme
+          tag_name: v1.2
+          name: DexBrowser v1.2 — Donate + in-app update
           body: |
             ✨ What's new in v1.1
             - Pink premium theme like Morphe style, floating rounded bottom bar
