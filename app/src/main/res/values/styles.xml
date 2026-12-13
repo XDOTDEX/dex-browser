@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Premium pink theme (default/light): pink/lavender, dark purple text -->
+    <style name="DexTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F8BBD9</item>
+        <item name="android:colorAccent">#AD1457</item>
+        <item name="android:textColorPrimary">#3B174F</item>
+        <item name="android:textColorSecondary">#7A4A8C</item>
+        <item name="android:fontFamily">cursive</item>
+        <item name="android:statusBarColor">#F8BBD9</item>
+        <item name="android:navigationBarColor">#E8DFF7</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="DexDialogPink" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">#FDEBF4</item>
+        <item name="android:colorAccent">#AD1457</item>
+        <item name="android:textColorPrimary">#3B174F</item>
+        <item name="android:textColorSecondary">#7A4A8C</item>
+        <item name="android:fontFamily">cursive</item>
+    </style>
+
+    <!-- Night mode: dark purple-pink variant -->
+    <style name="DexDialogNight" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">#2A1238</item>
+        <item name="android:colorAccent">#F48FB1</item>
+        <item name="android:textColorPrimary">#FCE4F1</item>
+        <item name="android:textColorSecondary">#D8B4E2</item>
+        <item name="android:fontFamily">cursive</item>
+    </style>
+</resources>
