@@ -10,6 +10,7 @@ import android.view.*;
 import android.webkit.*;
 import android.widget.*;
 import java.io.*;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.util.*;
 import androidx.webkit.Profile;
@@ -42,6 +43,43 @@ public class MainActivity extends Activity {
     private TextView tabCount;
     private SharedPreferences prefs;
     private boolean night, desktop, adblock = true;
+    private boolean blockAdult, antiTrack = true, locationOn;
+    private DnsProxy dnsProxy;
+    private String dnsProxyUrl = "";
+    private static final String[] TRACKER_HOSTS = {
+        "google-analytics.com","googletagmanager.com","connect.facebook.net","facebook.net/tr",
+        "analytics.twitter.com","ads-twitter.com","bat.bing.com","clarity.ms","hotjar.com",
+        "mixpanel.com","segment.io","segment.com","amplitude.com","fullstory.com","loggly.com",
+        "sentry.io","bugsnag.com","newrelic.com","nr-data.net","optimizely.com","crazyegg.com",
+        "mouseflow.com","quantserve.com","scorecardresearch.com","chartbeat.com","parsely.com",
+        "branch.io","appsflyer.com","adjust.com","kochava.com","singular.net","tenjin.io",
+        "onesignal.com","pushwoosh.com","intercom.io","drift.com","crisp.chat","tawk.to",
+        "yandex.ru/metrika","mc.yandex.ru","matomo.cloud","plausible.io","fathom.com"
+    };
+    private static final String[] ADULT_HOSTS = {
+        "pornhub.com","xvideos.com","xnxx.com","xhamster.com","redtube.com","youporn.com",
+        "tube8.com","spankbang.com","eporner.com","hqporner.com","beeg.com","motherless.com",
+        "chaturbate.com","stripchat.com","livejasmin.com","bongacams.com","myfreecams.com",
+        "onlyfans.com","fansly.com","manyvids.com","clips4sale.com","adultfriendfinder.com",
+        "ashleymadison.com","brazzers.com","bangbros.com","realitykings.com","naughtyamerica.com",
+        "playboy.com","penthouse.com","hustler.com","porntrex.com","tnaflix.com","drtuber.com",
+        "sunporno.com","txxx.com","vporn.com","porn.com","sex.com","cam4.com","flirt4free.com",
+        "imlive.com","streamate.com","camsoda.com","jerkmate.com","stripmen.com","nhentai.net",
+        "hanime.tv","rule34.xxx","e621.net","gelbooru.com","danbooru.donmai.us"
+    };
+    private static final String[] ADULT_KEYWORDS = {
+        "porn","xxx","hentai","erotica","camgirl","adultcam","sexcam","fuck","pussy","blowjob"
+    };
+    // DNS presets: {label, DoH URL} — empty URL = system default.
+    private static final String[][] DNS_PRESETS = {
+        {"System default", ""},
+        {"AdGuard DNS (ad-block)", "https://dns.adguard-dns.com/dns-query"},
+        {"AdGuard Family (blocks adult)", "https://family.adguard-dns.com/dns-query"},
+        {"Cloudflare (1.1.1.1)", "https://cloudflare-dns.com/dns-query"},
+        {"Google (8.8.8.8)", "https://dns.google/dns-query"},
+        {"Quad9 (malware block)", "https://dns.quad9.net/dns-query"},
+        {"OpenDNS", "https://doh.opendns.com/dns-query"},
+    };
     private String mobileUA;
     // Profiles: each record is {internalId, displayLabel}. Internal id is the
     // ProfileStore name (immutable, holds the isolated cookies/storage);
@@ -56,9 +94,12 @@ public class MainActivity extends Activity {
         night = prefs.getBoolean("night", false);
         desktop = prefs.getBoolean("desktop", false);
         adblock = prefs.getBoolean("adblock", true);
+        blockAdult = prefs.getBoolean("block_adult", false);
+        antiTrack = prefs.getBoolean("anti_track", true);
+        locationOn = prefs.getBoolean("location_on", false);
         loadProfiles();
         deletePendingProfiles();
-        applySavedProxy(false);
+        applyNetwork(false);
         buildUi();
         restoreTabs();
         if (getIntent() != null && getIntent().getData() != null)
@@ -148,11 +189,16 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 29) s.setForceDark(night ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
         CookieManager cm = activeCookieManager();
         cm.setAcceptCookie(true);
-        cm.setAcceptThirdPartyCookies(w, true);
+        cm.setAcceptThirdPartyCookies(w, !antiTrack);
 
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
+                if (blockAdult && isAdult(r.getUrl().getHost())) {
+                    toast("🔞 Blocked by adult-content filter");
+                    v.loadDataWithBaseURL(null, blockedPage(u), "text/html", "utf-8", null);
+                    return true;
+                }
                 if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("dex://")) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception ignored) {}
                 return true;
@@ -160,6 +206,10 @@ public class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
                 if (u.startsWith("dex://home")) return homeResponse();
+                if (blockAdult && isAdult(r.getUrl().getHost()))
+                    return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+                if (antiTrack && isTracker(r.getUrl().getHost()))
+                    return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
                 if (adblock && isAd(r.getUrl().getHost()))
                     return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
                 return null;
@@ -172,6 +222,17 @@ public class MainActivity extends Activity {
         w.setWebChromeClient(new WebChromeClient() {
             @Override public void onProgressChanged(WebView v, int p) {
                 if (v == web()) { progress.setProgress(p); progress.setVisibility(p >= 100 ? View.GONE : View.VISIBLE); }
+            }
+            @Override public void onGeolocationPermissionsShowPrompt(String origin,
+                    GeolocationPermissions.Callback cb) {
+                if (!locationOn) { cb.invoke(origin, false, false); return; }
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("📍 Location")
+                    .setMessage(origin + " wants your location. Allow?")
+                    .setPositiveButton("Allow", (d, i) -> cb.invoke(origin, true, false))
+                    .setNegativeButton("Deny", (d, i) -> cb.invoke(origin, false, false))
+                    .setOnCancelListener(d -> cb.invoke(origin, false, false))
+                    .show();
             }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 cb.onReceiveValue(null); return true;
@@ -206,6 +267,32 @@ public class MainActivity extends Activity {
         if (host == null) return false;
         for (String h : AD_HOSTS) if (host.equals(h) || host.endsWith("." + h)) return true;
         return false;
+    }
+
+    private boolean hostMatches(String host, String[] list) {
+        if (host == null) return false;
+        for (String h : list) {
+            String d = h.split("/")[0];
+            if (host.equals(d) || host.endsWith("." + d)) return true;
+        }
+        return false;
+    }
+    private boolean isTracker(String host) { return hostMatches(host, TRACKER_HOSTS); }
+    private boolean isAdult(String host) {
+        if (host == null) return false;
+        if (hostMatches(host, ADULT_HOSTS)) return true;
+        String h = host.toLowerCase(java.util.Locale.US);
+        for (String k : ADULT_KEYWORDS) if (h.contains(k)) return true;
+        return false;
+    }
+    private String blockedPage(String url) {
+        String bg = night ? "#111" : "#fff", fg = night ? "#eee" : "#111";
+        return "<html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+            + "<style>body{font-family:sans-serif;background:" + bg + ";color:" + fg
+            + ";text-align:center;padding:48px 24px}</style></head><body>"
+            + "<h1>🔞 Blocked</h1><p>Adult content filter is ON.</p><p>"
+            + android.text.TextUtils.htmlEncode(url) + "</p>"
+            + "<p>Turn it off in ☰ menu → 🔞 Block adult content.</p></body></html>";
     }
 
     private WebResourceResponse homeResponse() {
@@ -326,21 +413,34 @@ public class MainActivity extends Activity {
         return WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE);
     }
 
-    /** Applies the saved proxy (if enabled) process-wide via AndroidX ProxyController.
-     *  Rule scheme carries the type: http://, https://, socks4:// or socks5:// host:port. */
-    private void applySavedProxy(boolean notify) {
+    private String dnsLabel() { return prefs.getString("dns_name", "System default"); }
+    private String dnsUrl() { return prefs.getString("dns_url", "").trim(); }
+    private boolean userProxyOn() {
+        return prefs.getBoolean("proxy_enabled", false)
+            && !prefs.getString("proxy_host", "").trim().isEmpty()
+            && prefs.getInt("proxy_port", 0) >= 1;
+    }
+
+    /**
+     * Applies network settings process-wide via AndroidX ProxyController.
+     * Priority: user proxy (HTTP/HTTPS/SOCKS4/SOCKS5) wins; otherwise, if a
+     * custom DNS (DoH) is chosen, a tiny localhost proxy resolves hostnames
+     * through that DoH provider (WebView has no public DoH API). If both are
+     * set, DNS is paused while the proxy is on and the user is told.
+     */
+    private void applyNetwork(boolean notify) {
         if (!proxySupported()) {
-            if (notify) toast("Proxy not supported on this WebView");
+            if (notify) toast("Proxy/DNS not supported on this WebView");
             return;
         }
-        boolean enabled = prefs.getBoolean("proxy_enabled", false);
-        String host = prefs.getString("proxy_host", "").trim();
-        int port = prefs.getInt("proxy_port", 0);
-        String type = prefs.getString("proxy_type", "http");
-        String user = prefs.getString("proxy_user", "").trim();
-        String pass = prefs.getString("proxy_pass", "");
         java.util.concurrent.Executor ui = r -> runOnUiThread(r);
-        if (enabled && !host.isEmpty() && port >= 1 && port <= 65535) {
+        if (userProxyOn()) {
+            stopDnsProxy();
+            String host = prefs.getString("proxy_host", "").trim();
+            int port = prefs.getInt("proxy_port", 0);
+            String type = prefs.getString("proxy_type", "http");
+            String user = prefs.getString("proxy_user", "").trim();
+            String pass = prefs.getString("proxy_pass", "");
             String auth = "";
             if (!user.isEmpty() && (type.equals("http") || type.equals("https"))) {
                 try {
@@ -349,17 +449,82 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {}
             }
             String rule = type + "://" + auth + host + ":" + port;
-            ProxyConfig config = new ProxyConfig.Builder()
-                    .addProxyRule(rule)
-                    .build();
+            ProxyConfig config = new ProxyConfig.Builder().addProxyRule(rule).build();
             ProxyController.getInstance().setProxyOverride(config, ui, () -> {
-                if (notify) { toast("Proxy ON: " + type.toUpperCase() + " " + host + ":" + port); if (!tabs.isEmpty()) web().reload(); }
+                if (notify) {
+                    toast("Proxy ON: " + type.toUpperCase() + " " + host + ":" + port
+                        + (dnsUrl().isEmpty() ? "" : " (DNS paused while proxy is on)"));
+                    if (!tabs.isEmpty()) web().reload();
+                }
             });
+        } else if (!dnsUrl().isEmpty()) {
+            new Thread(() -> {
+                try {
+                    int localPort = startDnsProxy(dnsUrl());
+                    ProxyConfig config = new ProxyConfig.Builder()
+                            .addProxyRule("http://127.0.0.1:" + localPort).build();
+                    ProxyController.getInstance().setProxyOverride(config, ui, () -> {
+                        if (notify) { toast("🌍 DNS: " + dnsLabel()); if (!tabs.isEmpty()) web().reload(); }
+                    });
+                } catch (Exception e) {
+                    runOnUiThread(() -> { if (notify) toast("DNS failed to start, using system DNS"); });
+                }
+            }, "dex-dns-start").start();
         } else {
+            stopDnsProxy();
             ProxyController.getInstance().clearProxyOverride(ui, () -> {
-                if (notify) { toast("Proxy OFF"); if (!tabs.isEmpty()) web().reload(); }
+                if (notify) { toast("🌍 DNS: System default"); if (!tabs.isEmpty()) web().reload(); }
             });
         }
+    }
+
+    private synchronized int startDnsProxy(String url) throws Exception {
+        if (dnsProxy != null && dnsProxyUrl.equals(url)) return dnsProxy.start();
+        stopDnsProxy();
+        dnsProxy = new DnsProxy(url);
+        dnsProxyUrl = url;
+        return dnsProxy.start();
+    }
+    private synchronized void stopDnsProxy() {
+        if (dnsProxy != null) { dnsProxy.stop(); dnsProxy = null; dnsProxyUrl = ""; }
+    }
+
+    private void showDnsDialog() {
+        String[] names = new String[DNS_PRESETS.length + 1];
+        for (int i = 0; i < DNS_PRESETS.length; i++)
+            names[i] = (DNS_PRESETS[i][0].equals(dnsLabel()) ? "● " : "○ ") + DNS_PRESETS[i][0];
+        names[DNS_PRESETS.length] = "✏️ Custom DNS (personal DoH URL)…";
+        new AlertDialog.Builder(this).setTitle("🌍 DNS — " + dnsLabel())
+            .setItems(names, (d, i) -> {
+                if (i < DNS_PRESETS.length) {
+                    prefs.edit().putString("dns_name", DNS_PRESETS[i][0])
+                            .putString("dns_url", DNS_PRESETS[i][1]).apply();
+                    if (userProxyOn() && !DNS_PRESETS[i][1].isEmpty())
+                        toast("DNS saved — it starts when proxy is turned OFF");
+                    applyNetwork(true);
+                } else customDnsDialog();
+            }).setNegativeButton("Close", null).show();
+    }
+
+    private void customDnsDialog() {
+        EditText e = new EditText(this);
+        e.setHint("https://your-dns.example.com/dns-query");
+        e.setSingleLine(true);
+        String cur = dnsUrl();
+        boolean isPreset = false;
+        for (String[] pr : DNS_PRESETS) if (pr[1].equals(cur)) isPreset = true;
+        if (!cur.isEmpty() && !isPreset) e.setText(cur);
+        new AlertDialog.Builder(this).setTitle("✏️ Custom DNS (DoH)").setView(e)
+            .setMessage("Paste any DNS-over-HTTPS URL, e.g. your personal AdGuard / NextDNS / Pi-hole DoH address.")
+            .setPositiveButton("Apply", (d, i) -> {
+                String url = e.getText().toString().trim();
+                if (!url.startsWith("https://") || url.contains(" ")) {
+                    toast("Enter a valid https:// DoH URL"); return;
+                }
+                prefs.edit().putString("dns_name", "Custom").putString("dns_url", url).apply();
+                if (userProxyOn()) toast("DNS saved — it starts when proxy is turned OFF");
+                applyNetwork(true);
+            }).setNegativeButton("Cancel", null).show();
     }
 
     private void showProxyDialog() {
@@ -410,7 +575,7 @@ public class MainActivity extends Activity {
         box.addView(passIn);
 
         TextView note = new TextView(this);
-        note.setText("All proxy types supported: HTTP, HTTPS, SOCKS4, SOCKS5. Username/password is passed for HTTP/HTTPS proxies; some WebView versions may ignore proxy authentication.");
+        note.setText("Note: while proxy is ON, custom DNS is paused (proxy resolves names). All proxy types supported: HTTP, HTTPS, SOCKS4, SOCKS5. Username/password is passed for HTTP/HTTPS proxies; some WebView versions may ignore proxy authentication.");
         note.setTextSize(12);
         note.setPadding(0, dp(8), 0, 0);
         box.addView(note);
@@ -443,7 +608,7 @@ public class MainActivity extends Activity {
                             .putString("proxy_user", userIn.getText().toString().trim())
                             .putString("proxy_pass", passIn.getText().toString()).apply();
                 }
-                applySavedProxy(true);
+                applyNetwork(true);
             })
             .setNegativeButton("Cancel", null).show();
     }
@@ -458,6 +623,10 @@ public class MainActivity extends Activity {
                 ? "🌐 Proxy: ON (" + prefs.getString("proxy_type", "http").toUpperCase() + " "
                   + prefs.getString("proxy_host", "") + ":" + prefs.getInt("proxy_port", 0) + ")"
                 : "🌐 Proxy: OFF"),
+            "🌍 DNS: " + dnsLabel(),
+            (blockAdult ? "🔞 Block adult content: ON" : "🔞 Block adult content: OFF"),
+            (antiTrack ? "🕵️ Anti-tracking: ON" : "🕵️ Anti-tracking: OFF"),
+            (locationOn ? "📍 Location: ON" : "📍 Location: OFF"),
             "💾 Export settings", "📥 Import settings",
             "Share page", "Clear data"};
         new AlertDialog.Builder(this).setTitle("DexBrowser").setItems(items, (d, i) -> {
@@ -479,13 +648,22 @@ public class MainActivity extends Activity {
                         toast("Ad-block " + (adblock ? "ON" : "OFF")); web().reload(); break;
                 case 7: showProfiles(); break;
                 case 8: showProxyDialog(); break;
-                case 9: exportSettings(); break;
-                case 10: importSettings(); break;
-                case 11: {
+                case 9: showDnsDialog(); break;
+                case 10: blockAdult = !blockAdult; prefs.edit().putBoolean("block_adult", blockAdult).apply();
+                        toast("🔞 Adult filter " + (blockAdult ? "ON — tip: AdGuard Family DNS blocks even more" : "OFF"));
+                        web().reload(); break;
+                case 11: antiTrack = !antiTrack; prefs.edit().putBoolean("anti_track", antiTrack).apply();
+                        for (WebView w : tabs) activeCookieManager().setAcceptThirdPartyCookies(w, !antiTrack);
+                        toast("🕵️ Anti-tracking " + (antiTrack ? "ON" : "OFF")); web().reload(); break;
+                case 12: locationOn = !locationOn; prefs.edit().putBoolean("location_on", locationOn).apply();
+                        toast("📍 Location " + (locationOn ? "ON (sites will ask)" : "OFF (all sites denied)")); break;
+                case 13: exportSettings(); break;
+                case 14: importSettings(); break;
+                case 15: {
                     Intent s = new Intent(Intent.ACTION_SEND); s.setType("text/plain");
                     s.putExtra(Intent.EXTRA_TEXT, web().getUrl());
                     startActivity(Intent.createChooser(s, "Share")); break; }
-                case 12: {
+                case 16: {
                     activeCookieManager().removeAllCookies(null);
                     activeWebStorage().deleteAllData();
                     web().clearCache(true); web().clearHistory();
@@ -879,7 +1057,10 @@ public class MainActivity extends Activity {
         night = prefs.getBoolean("night", false);
         desktop = prefs.getBoolean("desktop", false);
         adblock = prefs.getBoolean("adblock", true);
-        applySavedProxy(false);
+        blockAdult = prefs.getBoolean("block_adult", false);
+        antiTrack = prefs.getBoolean("anti_track", true);
+        locationOn = prefs.getBoolean("location_on", false);
+        applyNetwork(false);
         for (WebView w : tabs) {
             applyUa(w.getSettings());
             if (Build.VERSION.SDK_INT >= 29)
@@ -931,6 +1112,7 @@ public class MainActivity extends Activity {
         if (web().canGoBack()) web().goBack(); else super.onBackPressed();
     }
     @Override protected void onDestroy() {
+        stopDnsProxy();
         for (WebView w : tabs) w.destroy();
         super.onDestroy();
     }
