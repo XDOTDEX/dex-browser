@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="assets/logo.png" width="150" alt="DexBrowser logo" />
+<img src="https://dexterbots.eu.cc/files/frog-icon.gif" width="160" alt="DexBrowser animated icon" />
 
 # 🌐 DexBrowser — Fast & Light ✨
 
-### ⚡ Tiny · 🪶 Light · 🔒 Private · 👤 Unlimited Gmail profiles
+<img src="https://dexterbots.eu.cc/files/animated-text.svg" width="640" alt="Tiny · Light · Private · Unlimited Profiles" />
 
 ![Android](https://img.shields.io/badge/Android-7.0%2B-brightgreen?style=for-the-badge&logo=android&logoColor=white)
 ![APK](https://img.shields.io/badge/APK-only_~216_KB-38bdf8?style=for-the-badge)
