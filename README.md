@@ -1,13 +1,34 @@
-# 🌐 DexBrowser — Fast & Light
+<div align="center">
 
-![Android](https://img.shields.io/badge/Android-7.0%2B-brightgreen?logo=android&logoColor=white)
-![APK size](https://img.shields.io/badge/APK-tiny-blue)
-![License](https://img.shields.io/badge/License-MIT-yellow)
-![Built with](https://img.shields.io/badge/Built%20with-Java-orange?logo=openjdk&logoColor=white)
-![No tracking](https://img.shields.io/badge/Tracking-none-success)
-![Release](https://img.shields.io/github/v/release/XDOTDEX/dex-browser)
+<img src="assets/logo.png" width="150" alt="DexBrowser logo" />
 
-A tiny, fast personal Android browser. Built for personal use — no accounts, no tracking, no bloat.
+# 🌐 DexBrowser — Fast & Light ✨
+
+### ⚡ Tiny · 🪶 Light · 🔒 Private · 👤 Unlimited Gmail profiles
+
+![Android](https://img.shields.io/badge/Android-7.0%2B-brightgreen?style=for-the-badge&logo=android&logoColor=white)
+![APK](https://img.shields.io/badge/APK-tiny-38bdf8?style=for-the-badge)
+![License](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
+![Java](https://img.shields.io/badge/Built%20with-Java-orange?style=for-the-badge&logo=openjdk&logoColor=white)
+![Tracking](https://img.shields.io/badge/Tracking-none-34d399?style=for-the-badge)
+![Profiles](https://img.shields.io/badge/Profiles-unlimited-a78bfa?style=for-the-badge)
+![Release](https://img.shields.io/github/v/release/XDOTDEX/dex-browser?style=for-the-badge&color=f472b6)
+
+**Browse at premium speed.** Unlimited Gmail profiles. No tracking. No bloat.
+Just the web — beautifully fast. 🚀
+
+</div>
+
+## 📸 Premium UI
+
+<div align="center">
+<img src="assets/ui-home.png" width="300" alt="DexBrowser home UI" />
+<img src="assets/ui-menu.png" width="300" alt="DexBrowser menu UI" />
+</div>
+
+> 🏠 **Home** — official shortcut logos, Privacy Shield &nbsp;·&nbsp; ☰ **Menu** — About, updates, profiles, proxy, DNS & privacy
+
+---
 
 ## 🌍 Website
 
@@ -47,11 +68,34 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - 📍 **Location control** — OFF by default (all sites denied); ON asks you per site
 - 🌐 **Proxy support** — all proxy types: **HTTP, HTTPS, SOCKS4 and SOCKS5**, with host/port and optional username/password
 - 🔍 **Find in page**
-- 🏠 **Clean homepage** — quick shortcuts: Google, YouTube, Telegram, GitHub, X, Facebook, Binance, Wikipedia
+- 🏠 **Custom homepage** — set any website as your homepage (☰ menu → 🏠 Homepage); the ⌂ home button opens it, or reset to the DexBrowser shortcut home anytime
+- ⭐ **Shortcuts with original icons** — Google, YouTube, Telegram, GitHub, X, Facebook, Binance, Wikipedia, each showing the site's **official favicon** (not a made-up icon); add your own shortcuts with the **＋ Add** tile and their official icon loads automatically
 - ⬇️ **Downloads** — files download via Android DownloadManager to your Downloads folder
 - 👆 **Long-press links** — open in new tab, copy link, or download
-- 🔗 **Share page** and **clear data** (cookies/cache/history) from the menu
+- 🔑 **Password saving per profile** — saved logins/passwords stay inside their own profile, isolated from other profiles
+- 🧹 **Clear data, safely** — clear cache or browsing data **without losing logins**; only the explicit "Clear everything incl. logins" option signs accounts out
+- 🔗 **Share page** from the menu
 - 📱 Opens `http/https` links from other apps
+- 🔄 **In-app updates** — DexBrowser checks for a new version on start (max once a day) and anytime via **☰ menu → 🔄 Check for updates**; if an update is available you get a notification inside the app and can download the new version right from there
+- ℹ️ **About** — single option at the very top of the ☰ menu; opens app/version, creator **Dexter**, tappable Telegram **[@DexterBotsHub](https://t.me/DexterBotsHub)**, GitHub **[@XDOTDEX](https://github.com/XDOTDEX)**, website and feature summary
+
+## 🔄 Updates & 👑 Creator
+
+**Updating DexBrowser:** the app checks GitHub Releases for a newer version
+automatically on start (at most once per day), or check anytime yourself via
+**☰ menu → 🔄 Check for updates**. If a new version is out, an
+**"Update available"** dialog appears inside the app — tap **⬇️ Download** and
+it opens the [DexBrowser website](https://dexterbots.eu.cc/dex-browser/) where
+you download the latest APK and install it. Nothing is ever installed
+silently, and your profiles, logins and settings stay untouched. If you're
+already on the latest version, a manual check simply says so.
+
+**Creator:** DexBrowser is made by **👑 Dexter**. Tap **ℹ️ About** at the very
+top of the ☰ menu for app/version, creator details, website, feature summary
+and these tappable links:
+
+- ✈️ Telegram channel: **[@DexterBotsHub](https://t.me/DexterBotsHub)** — bots & services, updates and support
+- 🐙 GitHub: **[@XDOTDEX](https://github.com/XDOTDEX)** — source code and releases
 
 ## 👤 Profiles — unlimited Gmail accounts
 
@@ -75,6 +119,25 @@ if yours is too old the app will ask you to update it. Settings backup
 export/import restores your profile **names/list**, but cookies and logins
 themselves cannot be exported — after a phone reset you sign in to each
 profile once again.
+
+## 🏠 Homepage & ⭐ Shortcuts
+
+**Custom homepage:** open **☰ menu → 🏠 Homepage** and set any website
+(e.g. `example.com`) — the **⌂ home button** then opens your website.
+You can also tap **📌 Use current page as homepage** while browsing, or
+**Reset to DexBrowser home** to go back to the built-in shortcut page.
+New tabs still open the shortcut home, so your shortcuts stay one tap away.
+
+**Shortcuts with original icons:** the home grid shows Google, YouTube,
+Telegram, GitHub, X, Facebook, Binance and Wikipedia with each site's
+**official favicon** — the real icon, not an imitation. Tap the **＋ Add**
+tile (or ☰ menu → 🏠 Homepage → ＋ Add shortcut) to add your own site with
+a name + URL; its official icon is fetched automatically. Remove custom
+shortcuts from ☰ menu → 🏠 Homepage → 🗑️ Remove a custom shortcut.
+If you're offline, a simple letter tile shows until the icon can load.
+
+Your homepage and custom shortcuts are saved automatically and included in
+settings backup export/import.
 
 ## 🌐 Proxy
 
@@ -124,9 +187,37 @@ All in the **☰ menu**, saved automatically and included in backup:
 - **📍 Location** (OFF by default) — when OFF, every site's location request
   is denied automatically; when ON, DexBrowser asks you per site.
 
+## 🧹 Clear data & 🔑 Passwords
+
+Clearing data in DexBrowser **never logs you out by accident**. Open
+**☰ menu → 🧹 Clear data…** and pick a level — all three apply only to the
+**active profile**; other profiles are never touched:
+
+- **🧹 Clear cache only** — frees space (cached pages/images).
+  Cookies, logins and saved passwords all stay.
+- **🗑️ Clear browsing data** — cache + history + form data.
+  Cookies, site storage, logins and saved passwords still stay, so every
+  account remains signed in.
+- **⚠️ Clear everything incl. logins** — the only option that removes
+  cookies, site storage, form data and WebView's saved password data for
+  the active profile. It asks for confirmation first, because **all
+  accounts/sites in that profile will be logged out**. Other profiles
+  keep their logins.
+
+**Passwords:** DexBrowser enables WebView password/form saving and Android
+Autofill, so when you sign in to a site the password can be saved **inside
+that profile** — each profile has its own isolated saved logins, just like
+its cookies (e.g. a different Gmail password per profile). Honest note:
+saved passwords are managed by Android WebView / your phone's autofill
+service, not by DexBrowser itself, and they are **not** included in the
+settings backup. Clear cache and Clear browsing data keep them; Clear
+everything removes WebView's saved form/password data for that profile
+(passwords stored in your phone's password-manager/autofill service are
+managed in that service's own settings).
+
 ## 💾 Backup & Restore
 
-Export all your settings (proxy, DNS, privacy toggles, night/desktop mode, ad-block), bookmarks and
+Export all your settings (proxy, DNS, privacy toggles, night/desktop mode, ad-block, custom homepage and shortcuts), bookmarks and
 history into one small JSON file, and import it back anytime — perfect after a
 phone reset or on a new phone.
 
@@ -142,8 +233,8 @@ phone reset or on a new phone.
 
 Note: the backup file contains your proxy username/password if you set one, so
 don't share it publicly. It also contains your profile names/list, but **not**
-cookies or logins — those cannot be exported, so sign in again in each profile
-after restoring.
+cookies, logins or saved passwords — those cannot be exported, so sign in
+again in each profile after restoring.
 
 ## 🛠 Build
 
