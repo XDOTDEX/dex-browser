@@ -34,11 +34,15 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.8
-          name: DexBrowser v1.8 — Android 16 target
+          tag_name: v1.9
+          name: DexBrowser v1.9 — top bar fix
           body: |
             - Frog-drive looping animation in the homepage logo area (streamed, not in the APK)
-            - Chrome-style top bar: hides when scrolling down, shows when scrolling up
+            - Top bar sits fully below the status bar (Android 16 edge-to-edge inset fix)
+            - Top bar hides only while scrolling down; shows again when scrolling stops, scrolls up, or at top
+            - Tap the homepage logo to open the GitHub README
+            - Settings gear icon in the top bar (same menu)
+            - Donate: Binance UID with Copy button (EVM/Solana kept)
             - C-light premium buttons, default clean font
             - Stable signing: in-app updates install over the top
           files: out/DexBrowser.apk
