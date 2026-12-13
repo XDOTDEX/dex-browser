@@ -75,6 +75,8 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - ★ **Bookmarks** — save and open your favourite sites
 - 🕘 **History** — last 200 pages, one tap to revisit, clear anytime
 - 🌸 **Premium pink theme** (default) — pink-to-lavender gradient, dark purple text, rounded glass cards, floating pill navigation, original default font (changeable in **☰ menu → Font**)
+- 🐸 **Frog-drive logo animation** — the homepage logo area plays a looping frog-drive video, streamed from the creator's domain (low-quality small file, **not embedded in the APK**, so the app stays tiny); the logo image shows offline / if the video cannot load
+- ↕️ **Scroll-hide top bar (Chrome-style)** — scrolling down a page hides the top URL/tab bar for more room; scrolling up or reaching the top brings it back
 - 🎨 **C-light premium buttons** — every button and dialog row (menu, profiles, clear data, donate, search engine, font, proxy, DNS, homepage, downloads, tabs, about, feedback, updates) is a rounded card cycling light green `#C8E6C9`, light indigo `#C5CAE9` and light pink `#F8BBD9`
 - 🌙 **Night mode** — dark purple-pink UI + forced dark web pages
 - 🖥 **Desktop mode** — switch between mobile and desktop site view
