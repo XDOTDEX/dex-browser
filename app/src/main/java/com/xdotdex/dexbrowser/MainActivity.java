@@ -2570,20 +2570,36 @@ public class MainActivity extends Activity {
                 + "\n" + WALLETS[i][2];
         String u = tabs.isEmpty() ? null : web().getUrl();
         boolean onSite = u != null && u.startsWith("http");
-        dialog().setTitle("Extensions / Wallets")
+        // Custom view: setMessage()+setAdapter() hides the wallet list on
+        // some Android versions, so message + list go in one layout.
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(10), dp(18), dp(4));
+        TextView msg = new TextView(this);
+        msg.setText("One main wallet bridge for every profile. "
+            + (onSite
+                ? "Tap a wallet to open this page inside it -- connect, "
+                  + "sign and pay there, no popup problems."
+                : "Tap a wallet to make it your default. On a dApp page, "
+                  + "tap again to open the page inside the wallet."));
+        msg.setTextSize(14);
+        msg.setTextColor(themeFg());
+        box.addView(msg);
+        ListView list = new ListView(this);
+        list.setDividerHeight(dp(6));
+        list.setAdapter(cLightAdapter(rows));
+        box.addView(list, new LinearLayout.LayoutParams(-1, dp(380)));
+        AlertDialog dlg = dialog().setTitle("Extensions / Wallets")
             .setIcon(R.drawable.ic_menu_privacy)
-            .setMessage("One main wallet bridge for every profile. "
-                + (onSite
-                    ? "Tap a wallet to open this page inside it -- connect, "
-                      + "sign and pay there, no popup problems."
-                    : "Tap a wallet to make it your default. On a dApp page, "
-                      + "tap again to open the page inside the wallet."))
-            .setAdapter(cLightAdapter(rows), (d, i) -> {
-                prefs.edit().putString("wallet_default", WALLETS[i][0]).apply();
-                if (onSite) openInWallet(i, u);
-                else toast("Default wallet: " + WALLETS[i][1]);
-            })
-            .setNegativeButton("Close", null).show();
+            .setView(box)
+            .setNegativeButton("Close", null).create();
+        list.setOnItemClickListener((parent, view, i, id) -> {
+            prefs.edit().putString("wallet_default", WALLETS[i][0]).apply();
+            dlg.dismiss();
+            if (onSite) openInWallet(i, u);
+            else toast("Default wallet: " + WALLETS[i][1]);
+        });
+        dlg.show();
     }
 
     private String urlEnc(String u) {
