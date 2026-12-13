@@ -3,6 +3,7 @@ package com.xdotdex.dexbrowser;
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.text.TextUtils;
@@ -28,7 +29,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.0";
+    private static final String APP_VERSION = "v1.1";
     private static final String UPDATE_API =
         "https://api.github.com/repos/XDOTDEX/dex-browser/releases/latest";
     private static final String UPDATE_DOWNLOAD_URL = "https://dexterbots.eu.cc/dex-browser/";
@@ -117,56 +118,182 @@ public class MainActivity extends Activity {
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
+    // Premium pink theme (default/light): pink -> lavender gradient,
+    // dark purple text, floating glass pill nav, rounded cards.
+    // Night mode keeps a dark purple-pink variant.
+    private int themeFg() { return night ? 0xFFFCE4F1 : 0xFF3B174F; }
+    private int themeMuted() { return night ? 0xFFD8B4E2 : 0xFF7A4A8C; }
+    private int themeAccent() { return night ? 0xFFF48FB1 : 0xFFAD1457; }
+    private Typeface cursive(boolean bold) {
+        return Typeface.create("cursive", bold ? Typeface.BOLD : Typeface.NORMAL);
+    }
+    private GradientDrawable gradientBg() {
+        GradientDrawable g = new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            night ? new int[]{0xFF1B0F26, 0xFF2A1238, 0xFF170D24}
+                  : new int[]{0xFFF8BBD9, 0xFFFBDCEC, 0xFFE8DFF7});
+        return g;
+    }
+    private GradientDrawable pillBg(int fill, int stroke) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.RECTANGLE);
+        g.setCornerRadius(dp(999));
+        g.setColor(fill);
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        return g;
+    }
+    private GradientDrawable cardBg(int fill, int stroke, int radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.RECTANGLE);
+        g.setCornerRadius(dp(radiusDp));
+        g.setColor(fill);
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        return g;
+    }
+    private AlertDialog.Builder dialog() {
+        return new AlertDialog.Builder(this,
+            night ? R.style.DexDialogNight : R.style.DexDialogPink);
+    }
+
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(night ? 0xFF111111 : 0xFFFFFFFF);
+        root.setBackground(gradientBg());
+        if (getWindow() != null) {
+            getWindow().setStatusBarColor(night ? 0xFF1B0F26 : 0xFFF8BBD9);
+            getWindow().setNavigationBarColor(night ? 0xFF170D24 : 0xFFE8DFF7);
+            if (!night && Build.VERSION.SDK_INT >= 23)
+                getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        }
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        bar.setPadding(dp(8), dp(4), dp(8), dp(2));
 
         urlBar = new EditText(this);
         urlBar.setHint("Search or type URL");
         urlBar.setSingleLine(true);
-        urlBar.setTextSize(15);
+        urlBar.setTextSize(13.5f);
+        urlBar.setTypeface(cursive(false));
+        urlBar.setTextColor(themeFg());
+        urlBar.setHintTextColor(themeMuted());
+        urlBar.setPadding(dp(12), 0, dp(12), 0);
+        urlBar.setBackground(pillBg(night ? 0xCC3A1D52 : 0xCCFFFFFF,
+            night ? 0x66F48FB1 : 0x66AD1457));
         urlBar.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
         urlBar.setOnEditorActionListener((v, id, e) -> { loadInput(urlBar.getText().toString()); return true; });
         urlBar.setOnFocusChangeListener((v, f) -> { if (f) urlBar.selectAll(); });
-        bar.addView(urlBar, new LinearLayout.LayoutParams(0, dp(44), 1));
+        bar.addView(urlBar, new LinearLayout.LayoutParams(0, dp(36), 1));
 
-        tabCount = btn("1", v -> showTabs());
+        bar.addView(toolBtn("⤴", v -> sharePage()));
+        bar.addView(toolBtn("⧉", v -> copyUrl()));
+        tabCount = toolBtn("1", v -> showTabs());
         bar.addView(tabCount);
-        bar.addView(btn("☰", v -> showMenu()));
+        bar.addView(toolBtn("☰", v -> showMenu()));
         root.addView(bar);
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
+        if (Build.VERSION.SDK_INT >= 21)
+            progress.setProgressTintList(android.content.res.ColorStateList.valueOf(themeAccent()));
         root.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
 
         container = new FrameLayout(this);
         root.addView(container, new LinearLayout.LayoutParams(-1, 0, 1));
 
+        // Floating glass pill bottom navigation (Morphe-style).
+        FrameLayout bottomWrap = new FrameLayout(this);
+        bottomWrap.setPadding(dp(10), dp(3), dp(10), dp(6));
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
         bottom.setGravity(Gravity.CENTER);
-        bottom.addView(btn("◀", v -> { WebView w = web(); if (w.canGoBack()) w.goBack(); }), weight());
-        bottom.addView(btn("▶", v -> { WebView w = web(); if (w.canGoForward()) w.goForward(); }), weight());
-        bottom.addView(btn("⌂", v -> goHome()), weight());
-        bottom.addView(btn("↻", v -> web().reload()), weight());
-        bottom.addView(btn("＋", v -> newTab(HOME)), weight());
-        root.addView(bottom);
+        bottom.setPadding(dp(6), dp(2), dp(6), dp(2));
+        bottom.setBackground(pillBg(night ? 0xE62A1238 : 0xE6FDEBF4,
+            night ? 0x88F48FB1 : 0x88FFFFFF));
+        if (Build.VERSION.SDK_INT >= 21) bottom.setElevation(dp(10));
+        bottom.addView(navBtn("◀", "Back", false,
+            v -> { WebView w = web(); if (w.canGoBack()) w.goBack(); }), weight());
+        bottom.addView(navBtn("▶", "Forward", false,
+            v -> { WebView w = web(); if (w.canGoForward()) w.goForward(); }), weight());
+        bottom.addView(navBtn("⌂", "Home", true, v -> goHome()), weight());
+        bottom.addView(navBtn("↻", "Reload", false, v -> web().reload()), weight());
+        bottom.addView(navBtn("＋", "New tab", false, v -> newTab(HOME)), weight());
+        bottomWrap.addView(bottom, new FrameLayout.LayoutParams(-1, dp(48)));
+        root.addView(bottomWrap);
         setContentView(root);
     }
 
-    private LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, dp(48), 1); }
+    private Button toolBtn(String t, View.OnClickListener l) {
+        Button b = btn(t, l);
+        b.setTextSize(15);
+        b.setPadding(0, 0, 0, 0);
+        b.setBackground(pillBg(night ? 0xCC3A1D52 : 0x99FFFFFF,
+            night ? 0x66F48FB1 : 0x55AD1457));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(34), dp(34));
+        lp.leftMargin = dp(5);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private String currentUrl() {
+        String u = tabs.isEmpty() ? null : web().getUrl();
+        if (u == null || u.startsWith("dex://")) {
+            String t = urlBar == null ? "" : urlBar.getText().toString().trim();
+            return t.startsWith("http") ? t : "";
+        }
+        return u;
+    }
+
+    private void sharePage() {
+        String u = currentUrl();
+        if (u.isEmpty()) { toast("Open a website first"); return; }
+        Intent s = new Intent(Intent.ACTION_SEND);
+        s.setType("text/plain");
+        s.putExtra(Intent.EXTRA_SUBJECT, web().getTitle());
+        s.putExtra(Intent.EXTRA_TEXT, u);
+        startActivity(Intent.createChooser(s, "Share"));
+    }
+
+    private void copyUrl() {
+        String u = currentUrl();
+        if (u.isEmpty()) { toast("Open a website first"); return; }
+        ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+            .setPrimaryClip(ClipData.newPlainText("url", u));
+        toast("URL copied");
+    }
+
+    // Always show the real URL in the address bar (SPA sites like X
+    // change URL without a full page load, so update on every signal).
+    private void syncUrlBar(WebView v, String u) {
+        if (v == null || tabs.isEmpty() || v != web() || u == null) return;
+        if (urlBar.hasFocus()) return; // don't fight the user typing
+        urlBar.setText(u.startsWith("dex://") ? "" : u);
+        urlBar.setSelection(0);
+    }
+
+    private Button navBtn(String icon, String label, boolean active,
+                          View.OnClickListener l) {
+        Button b = btn(icon + "
+" + label, l);
+        b.setTextSize(10);
+        b.setLineSpacing(0, 0.95f);
+        b.setPadding(0, dp(2), 0, dp(2));
+        if (active) b.setBackground(pillBg(
+            night ? 0xFFAD1457 : 0xFFF48FB1, 0));
+        return b;
+    }
+
+    private LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, dp(42), 1); }
 
     private Button btn(String t, View.OnClickListener l) {
         Button b = new Button(this);
         b.setText(t); b.setTextSize(16); b.setOnClickListener(l);
+        b.setAllCaps(false);
+        b.setTypeface(cursive(true));
         b.setBackgroundColor(Color.TRANSPARENT);
-        b.setTextColor(night ? Color.WHITE : 0xFF111111);
+        b.setTextColor(themeFg());
         return b;
     }
 
@@ -236,8 +363,14 @@ public class MainActivity extends Activity {
                     return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
                 return null;
             }
+            @Override public void onPageStarted(WebView v, String u, Bitmap favicon) {
+                syncUrlBar(v, u);
+            }
+            @Override public void doUpdateVisitedHistory(WebView v, String u, boolean isReload) {
+                syncUrlBar(v, u);
+            }
             @Override public void onPageFinished(WebView v, String u) {
-                if (v == web()) { urlBar.setText(u.startsWith("dex://") ? "" : u); progress.setVisibility(View.GONE); }
+                if (v == web()) { syncUrlBar(v, u); progress.setVisibility(View.GONE); }
                 if (!u.startsWith("dex://")) addHistory(v.getTitle(), u);
             }
         });
@@ -248,7 +381,7 @@ public class MainActivity extends Activity {
             @Override public void onGeolocationPermissionsShowPrompt(String origin,
                     GeolocationPermissions.Callback cb) {
                 if (!locationOn) { cb.invoke(origin, false, false); return; }
-                new AlertDialog.Builder(MainActivity.this)
+                dialog()
                     .setTitle("📍 Location")
                     .setMessage(origin + " wants your location. Allow?")
                     .setPositiveButton("Allow", (d, i) -> cb.invoke(origin, true, false))
@@ -266,7 +399,7 @@ public class MainActivity extends Activity {
             if (r != null && r.getExtra() != null && (r.getType() == WebView.HitTestResult.SRC_ANCHOR_TYPE
                     || r.getType() == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE)) {
                 String link = r.getExtra();
-                new AlertDialog.Builder(this).setTitle(link)
+                dialog().setTitle(link)
                     .setItems(new String[]{"Open in new tab", "Copy link", "Download"}, (d, i) -> {
                         if (i == 0) newTab(link);
                         else if (i == 1) ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
@@ -308,10 +441,15 @@ public class MainActivity extends Activity {
         return false;
     }
     private String blockedPage(String url) {
-        String bg = night ? "#111" : "#fff", fg = night ? "#eee" : "#111";
+        String bg = night
+            ? "linear-gradient(180deg,#1B0F26,#2A1238)"
+            : "linear-gradient(180deg,#F8BBD9,#FBDCEC 55%,#E8DFF7)";
+        String fg = night ? "#FCE4F1" : "#3B174F";
         return "<html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
-            + "<style>body{font-family:sans-serif;background:" + bg + ";color:" + fg
-            + ";text-align:center;padding:48px 24px}</style></head><body>"
+            + "<style>body{font-family:'Segoe Script','Comic Sans MS',cursive;"
+            + "background:" + bg + ";color:" + fg
+            + ";text-align:center;padding:48px 24px;min-height:100vh;margin:0}"
+            + "</style></head><body>"
             + "<h1>🔞 Blocked</h1><p>Adult content filter is ON.</p><p>"
             + android.text.TextUtils.htmlEncode(url) + "</p>"
             + "<p>Turn it off in ☰ menu → 🔞 Block adult content.</p></body></html>";
@@ -348,7 +486,7 @@ public class MainActivity extends Activity {
             "🏠 Reset to DexBrowser home (shortcuts)",
             "＋ Add shortcut to home grid",
             "🗑️ Remove a custom shortcut"};
-        new AlertDialog.Builder(this).setTitle("Homepage").setIcon(R.drawable.ic_menu_homepage)
+        dialog().setTitle("Homepage").setIcon(R.drawable.ic_menu_homepage)
             .setItems(options, (d, i) -> {
                 if (i == 0) showSetHomepage();
                 else if (i == 1) {
@@ -370,7 +508,7 @@ public class MainActivity extends Activity {
         in.setHint("example.com or https://example.com");
         in.setText(homepageUrl());
         in.setSingleLine(true);
-        new AlertDialog.Builder(this).setTitle("🏠 Custom homepage")
+        dialog().setTitle("🏠 Custom homepage")
             .setMessage("The ⌂ home button will open this website.\n"
                 + "Leave empty for the DexBrowser shortcut home.")
             .setView(in)
@@ -397,7 +535,7 @@ public class MainActivity extends Activity {
         EditText urlIn = new EditText(this);
         urlIn.setHint("example.com"); urlIn.setSingleLine(true);
         box.addView(nameIn); box.addView(urlIn);
-        new AlertDialog.Builder(this).setTitle("＋ Add shortcut")
+        dialog().setTitle("＋ Add shortcut")
             .setMessage("Its original site icon (favicon) is loaded automatically.")
             .setView(box)
             .setPositiveButton("Add", (d, i) -> {
@@ -425,7 +563,7 @@ public class MainActivity extends Activity {
         if (list.isEmpty()) { toast("No custom shortcuts yet"); return; }
         String[] names = new String[list.size()];
         for (int i = 0; i < list.size(); i++) names[i] = list.get(i)[0] + "\n" + list.get(i)[1];
-        new AlertDialog.Builder(this).setTitle("🗑️ Remove shortcut")
+        dialog().setTitle("🗑️ Remove shortcut")
             .setItems(names, (d, i) -> {
                 String removed = list.remove(i)[0];
                 writeList("shortcuts", list);
@@ -437,7 +575,15 @@ public class MainActivity extends Activity {
     }
 
     private WebResourceResponse homeResponse() {
-        String bg = night ? "#111" : "#fff", fg = night ? "#eee" : "#111";
+        String bg = night
+            ? "linear-gradient(180deg,#1B0F26,#2A1238 55%,#170D24)"
+            : "linear-gradient(180deg,#F8BBD9,#FBDCEC 55%,#E8DFF7)";
+        String fg = night ? "#FCE4F1" : "#3B174F";
+        String muted = night ? "#D8B4E2" : "#7A4A8C";
+        String card = night ? "rgba(58,29,82,.72)" : "rgba(255,255,255,.62)";
+        String tile = night
+            ? "linear-gradient(145deg,#AD1457,#6A1B9A)"
+            : "linear-gradient(145deg,#F48FB1,#CE93D8)";
         List<String[]> sites = new ArrayList<>(Arrays.asList(
             new String[]{"Google","https://www.google.com"},
             new String[]{"YouTube","https://m.youtube.com"},
@@ -449,13 +595,28 @@ public class MainActivity extends Activity {
             new String[]{"Wikipedia","https://en.wikipedia.org"}));
         sites.addAll(readList("shortcuts")); // user's own shortcuts
         StringBuilder sb = new StringBuilder("<html><head><meta name=viewport content='width=device-width,initial-scale=1'>")
-            .append("<style>body{font-family:sans-serif;background:").append(bg).append(";color:").append(fg)
-            .append(";text-align:center;padding:24px}h1{font-size:30px}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}")
-            .append("a{color:").append(fg).append(";text-decoration:none;font-size:13px;word-break:break-word}")
-            .append(".i{width:52px;height:52px;line-height:52px;margin:auto;border-radius:14px;background:#22c55e;color:#fff;font-size:22px;font-weight:bold;overflow:hidden}")
-            .append(".i img{width:40px;height:40px;margin-top:6px;border-radius:8px}</style></head><body>")
-            .append("<h1>DexBrowser</h1><p>Fast &amp; light</p><p>👤 ")
-            .append(TextUtils.htmlEncode(activeProfileLabel())).append("</p><div class=g>");
+            .append("<style>*{box-sizing:border-box}body{font-family:'Segoe Script','Comic Sans MS',cursive;background:")
+            .append(bg).append(";color:").append(fg)
+            .append(";text-align:center;padding:28px 20px 90px;margin:0;min-height:100vh}")
+            .append("h1{font-size:38px;margin:8px 0 2px;letter-spacing:.5px}")
+            .append(".sub{color:").append(muted).append(";margin:0 0 14px;font-size:17px}")
+            .append(".profile{display:inline-block;background:").append(card)
+            .append(";border:1px solid rgba(255,255,255,.75);border-radius:999px;")
+            .append("padding:7px 18px;box-shadow:0 8px 24px rgba(173,20,87,.18);font-size:15px}")
+            .append(".g{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 12px;margin-top:28px}")
+            .append("a{color:").append(fg)
+            .append(";text-decoration:none;font-size:13.5px;word-break:break-word;")
+            .append("background:").append(card)
+            .append(";border:1px solid rgba(255,255,255,.7);border-radius:22px;")
+            .append("padding:14px 4px 11px;box-shadow:0 10px 26px rgba(122,74,140,.16)}")
+            .append("a:active{transform:scale(.96)}")
+            .append(".i{width:54px;height:54px;line-height:54px;margin:0 auto 7px;border-radius:18px;background:")
+            .append(tile).append(";color:#fff;font-size:23px;font-weight:bold;overflow:hidden;")
+            .append("box-shadow:inset 0 1px 0 rgba(255,255,255,.65)}")
+            .append(".i img{width:42px;height:42px;margin-top:6px;border-radius:10px}</style></head><body>")
+            .append("<h1>DexBrowser</h1><p class=sub>Fast &amp; light</p>")
+            .append("<div class=profile>👤 ")
+            .append(TextUtils.htmlEncode(activeProfileLabel())).append("</div><div class=g>");
         for (String[] site : sites) {
             String name = site[0], url = site[1];
             String host = Uri.parse(url).getHost();
@@ -490,8 +651,8 @@ public class MainActivity extends Activity {
         container.removeAllViews();
         container.addView(web(), new FrameLayout.LayoutParams(-1, -1));
         tabCount.setText(String.valueOf(tabs.size()));
-        String u = web().getUrl();
-        urlBar.setText(u == null || u.startsWith("dex://") ? "" : u);
+        urlBar.clearFocus();
+        syncUrlBar(web(), web().getUrl());
     }
 
     private void load(String url) { web().loadUrl(url); }
@@ -547,7 +708,7 @@ public class MainActivity extends Activity {
         if (list.isEmpty()) { toast("Empty"); return; }
         String[] names = new String[list.size()];
         for (int i = 0; i < list.size(); i++) names[i] = list.get(i)[0] + "\n" + list.get(i)[1];
-        new AlertDialog.Builder(this).setTitle(title).setItems(names, (d, i) -> load(list.get(i)[1]))
+        dialog().setTitle(title).setItems(names, (d, i) -> load(list.get(i)[1]))
             .setNeutralButton("Clear", (d, i) -> writeList(key, new ArrayList<>()))
             .setNegativeButton("Close", null).show();
     }
@@ -558,7 +719,7 @@ public class MainActivity extends Activity {
             String t = tabs.get(i).getTitle();
             names[i] = (i == current ? "● " : "○ ") + (TextUtils.isEmpty(t) ? "Home" : t);
         }
-        new AlertDialog.Builder(this).setTitle("Tabs").setIcon(R.drawable.ic_menu_tabs).setItems(names, (d, i) -> { current = i; showCurrent(); })
+        dialog().setTitle("Tabs").setIcon(R.drawable.ic_menu_tabs).setItems(names, (d, i) -> { current = i; showCurrent(); })
             .setPositiveButton("New tab", (d, i) -> newTab(HOME))
             .setNeutralButton("Close current", (d, i) -> {
                 if (tabs.size() > 1) { tabs.remove(current).destroy(); current = Math.max(0, current - 1); showCurrent(); }
@@ -567,7 +728,7 @@ public class MainActivity extends Activity {
 
     private void findInPage() {
         EditText e = new EditText(this); e.setHint("Find in page");
-        new AlertDialog.Builder(this).setTitle("Find in page").setIcon(R.drawable.ic_menu_find).setView(e)
+        dialog().setTitle("Find in page").setIcon(R.drawable.ic_menu_find).setView(e)
             .setPositiveButton("Find", (d, i) -> web().findAllAsync(e.getText().toString()))
             .setNeutralButton("Next", (d, i) -> web().findNext(true))
             .setNegativeButton("Close", (d, i) -> web().clearMatches()).show();
@@ -658,7 +819,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < DNS_PRESETS.length; i++)
             names[i] = (DNS_PRESETS[i][0].equals(dnsLabel()) ? "● " : "○ ") + DNS_PRESETS[i][0];
         names[DNS_PRESETS.length] = "✏️ Custom DNS (personal DoH URL)…";
-        new AlertDialog.Builder(this).setTitle("DNS — " + dnsLabel()).setIcon(R.drawable.ic_menu_dns)
+        dialog().setTitle("DNS — " + dnsLabel()).setIcon(R.drawable.ic_menu_dns)
             .setItems(names, (d, i) -> {
                 if (i < DNS_PRESETS.length) {
                     prefs.edit().putString("dns_name", DNS_PRESETS[i][0])
@@ -678,7 +839,7 @@ public class MainActivity extends Activity {
         boolean isPreset = false;
         for (String[] pr : DNS_PRESETS) if (pr[1].equals(cur)) isPreset = true;
         if (!cur.isEmpty() && !isPreset) e.setText(cur);
-        new AlertDialog.Builder(this).setTitle("✏️ Custom DNS (DoH)").setView(e)
+        dialog().setTitle("✏️ Custom DNS (DoH)").setView(e)
             .setMessage("Paste any DNS-over-HTTPS URL, e.g. your personal AdGuard / NextDNS / Pi-hole DoH address.")
             .setPositiveButton("Apply", (d, i) -> {
                 String url = e.getText().toString().trim();
@@ -744,7 +905,7 @@ public class MainActivity extends Activity {
         note.setPadding(0, dp(8), 0, 0);
         box.addView(note);
 
-        new AlertDialog.Builder(this).setTitle("Proxy").setIcon(R.drawable.ic_menu_proxy).setView(box)
+        dialog().setTitle("Proxy").setIcon(R.drawable.ic_menu_proxy).setView(box)
             .setPositiveButton("Apply", (d, i) -> {
                 String host = hostIn.getText().toString().trim()
                         .replaceFirst("(?i)^https?://", "").replaceAll("/.*$", "");
@@ -785,7 +946,10 @@ public class MainActivity extends Activity {
                 TextView t = (TextView) super.getView(pos, convert, parent);
                 t.setCompoundDrawablesWithIntrinsicBounds(icons[pos], 0, 0, 0);
                 t.setCompoundDrawablePadding(dp(14));
-                t.setPadding(dp(18), dp(10), dp(18), dp(10));
+                t.setPadding(dp(18), dp(11), dp(18), dp(11));
+                t.setTextColor(themeFg());
+                t.setTextSize(16);
+                t.setTypeface(cursive(false));
                 return t;
             }
         };
@@ -809,7 +973,7 @@ public class MainActivity extends Activity {
             (locationOn ? "Location: ON" : "Location: OFF"),
             "Homepage: " + homepageLabel(),
             "Export settings", "Import settings",
-            "Share page", "Send feedback", "Clear data…"};
+            "Share page", "Copy URL", "Send feedback", "Clear data…"};
         int[] icons = {R.drawable.ic_menu_about, R.drawable.ic_menu_update,
             R.drawable.ic_menu_bookmark_add, R.drawable.ic_menu_bookmarks,
             R.drawable.ic_menu_history, R.drawable.ic_menu_find,
@@ -820,9 +984,9 @@ public class MainActivity extends Activity {
             R.drawable.ic_menu_adult, R.drawable.ic_menu_antitrack,
             R.drawable.ic_menu_location, R.drawable.ic_menu_homepage,
             R.drawable.ic_menu_export, R.drawable.ic_menu_import,
-            R.drawable.ic_menu_share, R.drawable.ic_menu_feedback,
-            R.drawable.ic_menu_clear};
-        new AlertDialog.Builder(this).setTitle("DexBrowser")
+            R.drawable.ic_menu_share, R.drawable.ic_menu_share,
+            R.drawable.ic_menu_feedback, R.drawable.ic_menu_clear};
+        dialog().setTitle("DexBrowser")
             .setIcon(R.drawable.ic_menu_settings)
             .setAdapter(iconAdapter(items, icons), (d, i) -> {
             switch (i) {
@@ -857,12 +1021,10 @@ public class MainActivity extends Activity {
                 case 15: showHomepageDialog(); break;
                 case 16: exportSettings(); break;
                 case 17: importSettings(); break;
-                case 18: {
-                    Intent s = new Intent(Intent.ACTION_SEND); s.setType("text/plain");
-                    s.putExtra(Intent.EXTRA_TEXT, web().getUrl());
-                    startActivity(Intent.createChooser(s, "Share")); break; }
-                case 19: showFeedback(); break;
-                case 20: showClearData(); break;
+                case 18: sharePage(); break;
+                case 19: copyUrl(); break;
+                case 20: showFeedback(); break;
+                case 21: showClearData(); break;
             }
         }).show();
     }
@@ -892,7 +1054,7 @@ public class MainActivity extends Activity {
                 "https://dexterbots.eu.cc/dex-browser/"));
         box.addView(aboutLink("Icons designed by Flaticon (Freepik) — flaticon.com",
                 "https://www.flaticon.com/"));
-        new AlertDialog.Builder(this).setTitle("About DexBrowser").setIcon(R.drawable.ic_menu_about)
+        dialog().setTitle("About DexBrowser").setIcon(R.drawable.ic_menu_about)
             .setView(box)
             .setPositiveButton("🔄 Check for updates", (d, i) -> checkForUpdates(true))
             .setNeutralButton("💬 Send feedback", (d, i) -> showFeedback())
@@ -903,7 +1065,8 @@ public class MainActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(label);
         t.setTextSize(16);
-        t.setTextColor(0xFF1E88E5);
+        t.setTextColor(themeAccent());
+        t.setTypeface(cursive(true));
         t.setPadding(0, dp(10), 0, dp(10));
         t.setOnClickListener(v -> newTab(url));
         return t;
@@ -968,7 +1131,7 @@ public class MainActivity extends Activity {
                     msg.setPadding(pad, dp(8), pad, dp(4));
                     ScrollView scroll = new ScrollView(this);
                     scroll.addView(msg);
-                    new AlertDialog.Builder(this)
+                    dialog()
                         .setTitle("🔄 Update available")
                         .setView(scroll)
                         .setPositiveButton("⬇️ Download", (d, i) -> newTab(UPDATE_DOWNLOAD_URL))
@@ -1016,7 +1179,7 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(pad, dp(8), pad, dp(4));
         box.addView(input);
-        new AlertDialog.Builder(this)
+        dialog()
             .setTitle("Send feedback").setIcon(R.drawable.ic_menu_feedback)
             .setMessage("Found a problem or want a feature? Tap Send — "
                 + "it goes straight to the creator.")
@@ -1072,14 +1235,14 @@ public class MainActivity extends Activity {
     // Premium thank-you: animated checkmark, floating hearts, confetti.
     private void showThanksAnimation() {
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xE6101020);
+        root.setBackground(gradientBg());
         LinearLayout center = new LinearLayout(this);
         center.setOrientation(LinearLayout.VERTICAL);
         center.setGravity(Gravity.CENTER);
         TextView check = new TextView(this);
         check.setText("✓");
         check.setTextSize(72);
-        check.setTextColor(0xFF2EE66B);
+        check.setTextColor(themeAccent());
         check.setGravity(Gravity.CENTER);
         TextView heart = new TextView(this);
         heart.setText("💖");
@@ -1089,7 +1252,8 @@ public class MainActivity extends Activity {
         msg.setText("Thanks for everything 💖\n"
             + "Your feedback reached the creator.");
         msg.setTextSize(20);
-        msg.setTextColor(Color.WHITE);
+        msg.setTextColor(themeFg());
+        msg.setTypeface(cursive(true));
         msg.setGravity(Gravity.CENTER);
         msg.setPadding(dp(24), dp(12), dp(24), dp(24));
         center.addView(check);
@@ -1124,7 +1288,7 @@ public class MainActivity extends Activity {
                 .setStartDelay(rnd.nextInt(500))
                 .setDuration(1600 + rnd.nextInt(600)).start();
         }
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = dialog()
             .setView(root).create();
         dialog.show();
         check.setScaleX(0f); check.setScaleY(0f);
@@ -1190,7 +1354,7 @@ public class MainActivity extends Activity {
             "🗑️ Clear browsing data\nCache + history + form data. Logins & passwords stay.",
             "⚠️ Clear everything incl. logins\nCookies, storage & passwords for profile “"
                 + activeProfileLabel() + "”. Accounts will log out."};
-        new AlertDialog.Builder(this).setTitle("Clear data").setIcon(R.drawable.ic_menu_clear)
+        dialog().setTitle("Clear data").setIcon(R.drawable.ic_menu_clear)
             .setItems(options, (d, i) -> {
                 if (i == 0) clearCacheOnly();
                 else if (i == 1) clearBrowsingData();
@@ -1217,7 +1381,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmClearEverything() {
-        new AlertDialog.Builder(this)
+        dialog()
             .setTitle("⚠️ Clear everything?")
             .setMessage("This removes cookies, site storage, form data and saved "
                 + "passwords for profile “" + activeProfileLabel() + "” only.\n\n"
@@ -1379,7 +1543,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < profiles.size(); i++)
             names[i] = (profiles.get(i)[0].equals(activeProfileId) ? "● " : "○ ")
                     + profiles.get(i)[1];
-        new AlertDialog.Builder(this)
+        dialog()
             .setTitle("Profiles (" + profiles.size() + ") — unlimited").setIcon(R.drawable.ic_menu_profiles)
             .setItems(names, (d, i) -> showProfileOptions(i))
             .setPositiveButton("＋ Add profile", (d, i) -> addProfileDialog())
@@ -1392,7 +1556,7 @@ public class MainActivity extends Activity {
         String[] options = isDefault
                 ? new String[]{"Switch to this profile", "Rename"}
                 : new String[]{"Switch to this profile", "Rename", "Delete profile & its logins"};
-        new AlertDialog.Builder(this).setTitle("👤 " + pr[1])
+        dialog().setTitle("👤 " + pr[1])
             .setItems(options, (d, i) -> {
                 if (i == 0) switchProfile(pr[0]);
                 else if (i == 1) renameProfileDialog(index);
@@ -1404,7 +1568,7 @@ public class MainActivity extends Activity {
         EditText e = new EditText(this);
         e.setHint("Profile name (e.g. Gmail 1) — leave empty for auto name");
         e.setSingleLine(true);
-        new AlertDialog.Builder(this).setTitle("＋ Add profile").setView(e)
+        dialog().setTitle("＋ Add profile").setView(e)
             .setPositiveButton("Create", (d, i) -> {
                 String label = e.getText().toString().trim();
                 if (label.isEmpty()) {
@@ -1430,7 +1594,7 @@ public class MainActivity extends Activity {
         e.setText(profiles.get(index)[1]);
         e.setSingleLine(true);
         e.setSelection(e.getText().length());
-        new AlertDialog.Builder(this).setTitle("Rename profile").setView(e)
+        dialog().setTitle("Rename profile").setView(e)
             .setPositiveButton("Save", (d, i) -> {
                 profiles.get(index)[1] = cleanLabel(e.getText().toString());
                 saveProfiles();
@@ -1441,7 +1605,7 @@ public class MainActivity extends Activity {
 
     private void confirmDeleteProfile(int index) {
         String[] pr = profiles.get(index);
-        new AlertDialog.Builder(this).setTitle("Delete " + pr[1] + "?")
+        dialog().setTitle("Delete " + pr[1] + "?")
             .setMessage("This deletes this profile's cookies, storage and logins (e.g. its Gmail). This cannot be undone.")
             .setPositiveButton("Delete", (d, i) -> deleteProfile(index))
             .setNegativeButton("Cancel", null).show();
