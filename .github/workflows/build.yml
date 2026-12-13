@@ -34,10 +34,11 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6
-          name: DexBrowser v1.6 — C-light premium buttons
+          tag_name: v1.7
+          name: DexBrowser v1.7 — Frog drive + scroll-hide top bar
           body: |
-            - C-light premium buttons everywhere: menu, profiles, clear data, donate and all dialogs now use rounded light green / indigo / pink cards
-            - Default clean font, dark purple text
+            - Frog-drive looping animation in the homepage logo area (streamed, not in the APK)
+            - Chrome-style top bar: hides when scrolling down, shows when scrolling up
+            - C-light premium buttons, default clean font
             - Stable signing: in-app updates install over the top
           files: out/DexBrowser.apk
