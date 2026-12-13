@@ -33,11 +33,16 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.2";
+    private static final String APP_VERSION = "v1.3";
     private static final String UPDATE_API =
         "https://api.github.com/repos/XDOTDEX/dex-browser/releases/latest";
     private static final String UPDATE_APK_URL =
         "https://dexterbots.eu.cc/files/DexBrowser.apk";
+    // Google News crypto-founder search RSS for the homepage news feed
+    // (US edition, BD edition as JS fallback; trusted sources only in JS). The feed sends no CORS header, so the
+    // homepage JS fetch is intercepted in shouldInterceptRequest and the
+    // XML is re-served by the app with Access-Control-Allow-Origin.
+    private static final String NEWS_RSS_PREFIX = "https://news.google.com/rss";
     private static final String DONATE_BINANCE_AGENTIC_WALLET_ID = "xdotdexter.ai";
     private static final String DONATE_BSC = "0x2B8BDEc5686caAc0220632CB072a616340C1695A";
     private static final String DONATE_SOLANA = "ACSzJzC8HhGH83a1jHGTJ82MsEQD9ne9K9zSMsjNJmPw";
@@ -139,6 +144,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private boolean night, desktop, adblock = true;
     private boolean blockAdult, antiTrack = true, locationOn;
+    private boolean newsFeed = true;  // homepage Google News cards, ON by default
     private DnsProxy dnsProxy;
     private String dnsProxyUrl = "";
     private static final String[] TRACKER_HOSTS = {
@@ -214,6 +220,7 @@ public class MainActivity extends Activity {
         blockAdult = prefs.getBoolean("block_adult", false);
         antiTrack = prefs.getBoolean("anti_track", true);
         locationOn = prefs.getBoolean("location_on", false);
+        newsFeed = prefs.getBoolean("news_feed", true);
         loadProfiles();
         deletePendingProfiles();
         applyNetwork(false);
@@ -491,6 +498,10 @@ public class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
                 if (u.startsWith("dex://home")) return homeResponse();
+                // Homepage news feed: Google News RSS has no CORS header, so
+                // fetch it natively and re-serve the XML to the homepage JS.
+                if (!r.isForMainFrame() && u.startsWith(NEWS_RSS_PREFIX))
+                    return newsRssResponse(u);
                 if (blockAdult && isAdult(r.getUrl().getHost()))
                     return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
                 if (antiTrack && isTracker(r.getUrl().getHost()))
@@ -710,6 +721,42 @@ public class MainActivity extends Activity {
             .setNegativeButton("Cancel", null).show();
     }
 
+    // Fetch Google News RSS natively (called on WebView's background thread)
+    // and hand the XML to the homepage JS fetch with a CORS header, since
+    // news.google.com itself sends none. Only the fixed RSS prefix is
+    // intercepted, and the body is capped so a bad response can't balloon.
+    private WebResourceResponse newsRssResponse(String url) {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Access-Control-Allow-Origin", "*");
+        headers.put("Cache-Control", "no-store");
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            c.setRequestProperty("User-Agent",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36");
+            c.setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml");
+            int code = c.getResponseCode();
+            if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    if (out.size() > 2_000_000) break;
+                }
+            }
+            return new WebResourceResponse("application/xml", "utf-8", 200, "OK",
+                    headers, new ByteArrayInputStream(out.toByteArray()));
+        } catch (Exception e) {
+            // 502 lets the homepage JS try its fallback edition, then show
+            // a tap-to-retry card instead of a blank space.
+            return new WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway",
+                    headers, new ByteArrayInputStream(new byte[0]));
+        }
+    }
+
     private WebResourceResponse homeResponse() {
         String bg = night
             ? "linear-gradient(180deg,#1B0F26,#2A1238 55%,#170D24)"
@@ -753,7 +800,21 @@ public class MainActivity extends Activity {
             .append(".i{width:54px;height:54px;line-height:54px;margin:0 auto 7px;border-radius:18px;background:")
             .append(tile).append(";color:#fff;font-size:23px;font-weight:bold;overflow:hidden;")
             .append("box-shadow:inset 0 1px 0 rgba(255,255,255,.65)}")
-            .append(".i img{width:42px;height:42px;margin-top:6px;border-radius:10px}</style></head><body>")
+            .append(".i img{width:42px;height:42px;margin-top:6px;border-radius:10px}")
+            .append(".news{margin-top:32px;text-align:left}")
+            .append(".news-h{font-size:19px;font-weight:bold;margin:0 2px 12px}")
+            .append(".news-h span{font-size:12.5px;font-weight:normal;color:").append(muted).append("}")
+            .append(".news a{display:block;text-align:left;font-size:15px;line-height:1.4;")
+            .append("padding:14px 16px;margin:0 0 10px;border-radius:18px}")
+            .append(".news .t{font-weight:bold}")
+            .append(".news .m{margin-top:6px;font-size:12.5px;color:").append(muted).append("}")
+            .append(".news-msg{background:").append(card)
+            .append(";border:1px solid rgba(255,255,255,.7);border-radius:18px;")
+            .append("padding:18px 16px;text-align:center;font-size:14px;color:").append(muted).append("}")
+            .append(".news-msg button{margin-top:10px;border:0;border-radius:999px;cursor:pointer;")
+            .append("padding:8px 22px;font-size:14px;font-weight:bold;color:#fff;")
+            .append("background:linear-gradient(145deg,#E91E63,#8E24AA)}")
+            .append("</style></head><body>")
             .append("<img class=logo src='").append(LOGO_DATA_URI)
             .append("' alt='DexBrowser logo'>")
             .append("<h1>DexBrowser</h1><p class=sub id=tag style='color:#E91E63'>Built alone. Rising daily.</p>")
@@ -785,7 +846,68 @@ public class MainActivity extends Activity {
             sb.append("</div>").append(TextUtils.htmlEncode(name)).append("</a>");
         }
         sb.append("<a href='dex://add-shortcut'><div class=i>＋</div>Add</a>");
-        sb.append("</div></body></html>");
+        sb.append("</div>");
+        if (newsFeed) {
+            // News cards fill the space below the shortcuts. JS fetches the
+            // Google News RSS (intercepted natively for CORS, see
+            // newsRssResponse), parses the XML and builds headline cards;
+            // tapping a card opens the story. Crypto query: cryptocurrency OR Bitcoin OR BNB OR Binance;
+            // trusted sources only (no random third-party).
+            sb.append("<div class=news><div class=news-h>📰 Crypto & BTC ")
+              .append("<span>· Trusted sources</span></div>")
+              .append("<div id=newsList><div class=news-msg>Loading crypto news…</div></div></div>")
+              .append("<script>(function(){")
+              .append("var list=document.getElementById('newsList');")
+              .append("var Q='CZ+OR+%22Elon+Musk%22+crypto+OR+Vitalik+OR+Saylor+OR+Bitcoin+OR+BTC+OR+BNB+OR+Binance+-%22Bill+Gates%22';")
+              .append("var FEEDS=['https://news.google.com/rss/search?q='+Q+'&hl=en-US&gl=US&ceid=US:en',")
+              .append("'https://news.google.com/rss/search?q='+Q+'&hl=en-BD&gl=BD&ceid=BD:en'];")
+              .append("var TRUSTED=['coindesk','cointelegraph','reuters','bloomberg','cnbc','forbes','decrypt','the block'];")
+              .append("function trusted(src,url){var s=(src+' '+url).toLowerCase();")
+              .append("for(var k=0;k<TRUSTED.length;k++)if(s.indexOf(TRUSTED[k])>=0)return true;return false;}")
+              .append("function ago(d){var s=(Date.now()-d.getTime())/1000;if(!(s>=0))return '';")
+              .append("if(s<3600)return Math.max(1,Math.floor(s/60))+'m ago';")
+              .append("if(s<86400)return Math.floor(s/3600)+'h ago';")
+              .append("return Math.floor(s/86400)+'d ago';}")
+              .append("function txt(el,tag){var n=el.getElementsByTagName(tag)[0];")
+              .append("return n?n.textContent.trim():'';}")
+              .append("function render(xml){")
+              .append("var doc=new DOMParser().parseFromString(xml,'text/xml');")
+              .append("var items=doc.getElementsByTagName('item');")
+              .append("if(!items.length)throw new Error('empty');")
+              .append("list.innerHTML='';var shown=0;")
+              .append("for(var i=0;i<items.length&&shown<12;i++){var it=items[i],title=txt(it,'title'),")
+              .append("link=txt(it,'link'),src=txt(it,'source'),date=txt(it,'pubDate');")
+              .append("var sn=it.getElementsByTagName('source')[0];")
+              .append("var surl=sn?sn.getAttribute('url')||'':'';")
+              .append("if(!title||link.indexOf('https://')!==0)continue;")
+              .append("if(!trusted(src,surl))continue;")
+              .append("if((title+' '+src).toLowerCase().indexOf('bill gates')>=0)continue;")
+              .append("if(src&&title.slice(-(src.length+3))===' - '+src)")
+              .append("title=title.slice(0,-(src.length+3));")
+              .append("var a=document.createElement('a');a.href=link;")
+              .append("var t=document.createElement('div');t.className='t';")
+              .append("t.textContent=title;a.appendChild(t);")
+              .append("var when=date?ago(new Date(date)):'';")
+              .append("var meta=[src,when].filter(Boolean).join(' · ');")
+              .append("if(meta){var m=document.createElement('div');m.className='m';")
+              .append("m.textContent=meta;a.appendChild(m);}")
+              .append("list.appendChild(a);shown++;}")
+              .append("if(!list.children.length)throw new Error('empty');}")
+              .append("function fail(){list.innerHTML='';")
+              .append("var d=document.createElement('div');d.className='news-msg';")
+              .append("d.textContent='Could not load crypto news. Check your connection.';")
+              .append("var b=document.createElement('button');b.textContent='Retry';")
+              .append("b.onclick=function(){load(0);};")
+              .append("d.appendChild(document.createElement('br'));d.appendChild(b);")
+              .append("list.appendChild(d);}")
+              .append("function load(i){")
+              .append("if(i===0)list.innerHTML='<div class=news-msg>Loading crypto news…</div>';")
+              .append("if(i>=FEEDS.length){fail();return;}")
+              .append("fetch(FEEDS[i]).then(function(r){if(!r.ok)throw new Error(r.status);")
+              .append("return r.text();}).then(render).catch(function(){load(i+1);});}")
+              .append("load(0);})();</script>");
+        }
+        sb.append("</body></html>");
         return new WebResourceResponse("text/html", "utf-8",
                 new ByteArrayInputStream(sb.toString().getBytes()));
     }
@@ -1199,6 +1321,7 @@ public class MainActivity extends Activity {
             (locationOn ? "Location: ON" : "Location: OFF"),
             "Homepage: " + homepageLabel(),
             "Search engine: " + searchEngineName(),
+            (newsFeed ? "News feed: ON" : "News feed: OFF"),
             "Export settings", "Import settings",
             "Share page", "Copy URL", "Send feedback", "Clear data…"};
         int[] icons = {R.drawable.ic_menu_about, R.drawable.ic_menu_feedback,
@@ -1211,7 +1334,7 @@ public class MainActivity extends Activity {
             R.drawable.ic_menu_proxy, R.drawable.ic_menu_dns,
             R.drawable.ic_menu_adult, R.drawable.ic_menu_antitrack,
             R.drawable.ic_menu_location, R.drawable.ic_menu_homepage,
-            R.drawable.ic_menu_find,
+            R.drawable.ic_menu_find, R.drawable.ic_menu_menu,
             R.drawable.ic_menu_export, R.drawable.ic_menu_import,
             R.drawable.ic_menu_share, R.drawable.ic_menu_share,
             R.drawable.ic_menu_feedback, R.drawable.ic_menu_clear};
@@ -1250,12 +1373,18 @@ public class MainActivity extends Activity {
                         toast("📍 Location " + (locationOn ? "ON (sites will ask)" : "OFF (all sites denied)")); break;
                 case 16: showHomepageDialog(); break;
                 case 17: showSearchEngineDialog(); break;
-                case 18: exportSettings(); break;
-                case 19: importSettings(); break;
-                case 20: sharePage(); break;
-                case 21: copyUrl(); break;
-                case 22: showFeedback(); break;
-                case 23: showClearData(); break;
+                case 18: newsFeed = !newsFeed;
+                        prefs.edit().putBoolean("news_feed", newsFeed).apply();
+                        toast("📰 News feed " + (newsFeed ? "ON" : "OFF"));
+                        { String u = web().getUrl();
+                          if (u != null && u.startsWith("dex://home")) web().reload(); }
+                        break;
+                case 19: exportSettings(); break;
+                case 20: importSettings(); break;
+                case 21: sharePage(); break;
+                case 22: copyUrl(); break;
+                case 23: showFeedback(); break;
+                case 24: showClearData(); break;
             }
         }).show();
     }
@@ -2329,6 +2458,7 @@ public class MainActivity extends Activity {
         blockAdult = prefs.getBoolean("block_adult", false);
         antiTrack = prefs.getBoolean("anti_track", true);
         locationOn = prefs.getBoolean("location_on", false);
+        newsFeed = prefs.getBoolean("news_feed", true);
         applyNetwork(false);
         for (WebView w : tabs) {
             applyUa(w.getSettings());
