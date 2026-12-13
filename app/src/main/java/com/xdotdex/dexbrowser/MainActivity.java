@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.5";
+    private static final String APP_VERSION = "v1.6";
     private static final String UPDATE_API =
         "https://api.github.com/repos/XDOTDEX/dex-browser/releases/latest";
     private static final String UPDATE_APK_URL =
@@ -295,9 +295,121 @@ public class MainActivity extends Activity {
         if (stroke != 0) g.setStroke(dp(1), stroke);
         return g;
     }
+    // C-light premium button style (chosen by the user): every tappable
+    // row/button in the app is a rounded card cycling light green,
+    // light indigo, light pink, with dark purple text and the app font
+    // (original default font unless the user picked another in Font).
+    private static final int[] C_LIGHT = {0xFFC8E6C9, 0xFFC5CAE9, 0xFFF8BBD9};
+    private int cLight(int pos) {
+        return C_LIGHT[((pos % C_LIGHT.length) + C_LIGHT.length) % C_LIGHT.length];
+    }
+    private GradientDrawable cLightBg(int pos, int radiusDp) {
+        return cardBg(cLight(pos), 0x99FFFFFF, radiusDp);
+    }
+    private void styleRow(TextView t, int pos) {
+        android.graphics.drawable.LayerDrawable bg =
+            new android.graphics.drawable.LayerDrawable(
+                new Drawable[]{cLightBg(pos, 18)});
+        bg.setLayerInset(0, dp(12), dp(4), dp(12), dp(4));
+        t.setBackground(bg);
+        t.setTextColor(0xFF3B174F);
+        t.setTypeface(appFont(false));
+        t.setPadding(dp(30), dp(14), dp(30), dp(14));
+    }
+    private ArrayAdapter<String> cLightAdapter(String[] items) {
+        return new ArrayAdapter<String>(this,
+                android.R.layout.simple_list_item_1, items) {
+            @Override public View getView(int pos, View convert, ViewGroup parent) {
+                TextView t = (TextView) super.getView(pos, convert, parent);
+                styleRow(t, pos);
+                t.setTextSize(16);
+                return t;
+            }
+        };
+    }
+    private ArrayAdapter<String> cLightSpinnerAdapter(String[] items) {
+        return new ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_item, items) {
+            @Override public View getView(int pos, View convert, ViewGroup parent) {
+                TextView t = (TextView) super.getView(pos, convert, parent);
+                t.setBackground(cLightBg(pos, 14));
+                t.setTextColor(0xFF3B174F);
+                t.setTypeface(appFont(true));
+                t.setPadding(dp(16), dp(12), dp(16), dp(12));
+                return t;
+            }
+            @Override public View getDropDownView(int pos, View convert,
+                    ViewGroup parent) {
+                TextView t = (TextView) super.getDropDownView(pos, convert, parent);
+                styleRow(t, pos);
+                t.setTextSize(16);
+                return t;
+            }
+        };
+    }
+    private void styleButton(Button b, int pos) {
+        b.setBackground(cLightBg(pos, 16));
+        b.setTextColor(0xFF3B174F);
+        b.setTypeface(appFont(true));
+        b.setAllCaps(false);
+    }
+    private void styleInput(EditText e) {
+        e.setBackground(cardBg(0xF2FFFFFF, 0x66AD1457, 16));
+        e.setTextColor(0xFF3B174F);
+        e.setHintTextColor(0xFF7A4A8C);
+        e.setTypeface(appFont(false));
+        e.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(6); lp.bottomMargin = dp(6);
+        e.setLayoutParams(lp);
+    }
+    private void styleDialog(AlertDialog d) {
+        try {
+            android.widget.ListView lv = d.getListView();
+            if (lv != null) {
+                lv.setDivider(null);
+                lv.setDividerHeight(0);
+                lv.setSelector(new android.graphics.drawable.ColorDrawable(0));
+                lv.setPadding(0, dp(6), 0, dp(6));
+            }
+        } catch (Exception ignored) {}
+        int[] which = {AlertDialog.BUTTON_POSITIVE,
+            AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_NEGATIVE};
+        for (int i = 0; i < which.length; i++) {
+            Button b = d.getButton(which[i]);
+            if (b == null) continue;
+            styleButton(b, i);
+            b.setPadding(dp(14), dp(8), dp(14), dp(8));
+            ViewGroup.LayoutParams lp = b.getLayoutParams();
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams m =
+                    (ViewGroup.MarginLayoutParams) lp;
+                m.leftMargin = dp(4); m.rightMargin = dp(4);
+                m.topMargin = dp(4); m.bottomMargin = dp(4);
+                b.setLayoutParams(m);
+            }
+        }
+    }
+    private class DexDialogBuilder extends AlertDialog.Builder {
+        DexDialogBuilder() {
+            super(MainActivity.this,
+                night ? R.style.DexDialogNight : R.style.DexDialogPink);
+        }
+        @Override public AlertDialog show() {
+            AlertDialog d = super.show();
+            styleDialog(d);
+            return d;
+        }
+        @Override public AlertDialog create() {
+            AlertDialog d = super.create();
+            d.setOnShowListener(x -> styleDialog(d));
+            return d;
+        }
+    }
     private AlertDialog.Builder dialog() {
-        return new AlertDialog.Builder(this,
-            night ? R.style.DexDialogNight : R.style.DexDialogPink);
+        return new DexDialogBuilder();
     }
 
     private void buildUi() {
@@ -332,11 +444,11 @@ public class MainActivity extends Activity {
         urlBar.setOnFocusChangeListener((v, f) -> { if (f) urlBar.selectAll(); });
         bar.addView(urlBar, new LinearLayout.LayoutParams(0, dp(40), 1));
 
-        bar.addView(toolBtn("⤴", v -> sharePage()));
-        bar.addView(toolBtn("⧉", v -> copyUrl()));
+        bar.addView(toolBtn("⤴", 0, v -> sharePage()));
+        bar.addView(toolBtn("⧉", 1, v -> copyUrl()));
         tabCount = tabsBtn();
         bar.addView(tabCount);
-        bar.addView(toolBtn("☰", v -> showMenu()));
+        bar.addView(toolBtn("☰", 3, v -> showMenu()));
         root.addView(bar);
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -358,24 +470,24 @@ public class MainActivity extends Activity {
         bottom.setBackground(pillBg(night ? 0xE62A1238 : 0xE6FDEBF4,
             night ? 0x88F48FB1 : 0x88FFFFFF));
         if (Build.VERSION.SDK_INT >= 21) bottom.setElevation(dp(10));
-        bottom.addView(navBtn("◀", "Back", false,
+        bottom.addView(navBtn("◀", "Back", 0,
             v -> { WebView w = web(); if (w.canGoBack()) w.goBack(); }), weight());
-        bottom.addView(navBtn("▶", "Forward", false,
+        bottom.addView(navBtn("▶", "Forward", 1,
             v -> { WebView w = web(); if (w.canGoForward()) w.goForward(); }), weight());
-        bottom.addView(navBtn("⌂", "Home", true, v -> goHome()), weight());
-        bottom.addView(navBtn("↻", "Reload", false, v -> web().reload()), weight());
-        bottom.addView(navBtn("＋", "New tab", false, v -> newTab(HOME)), weight());
+        bottom.addView(navBtn("⌂", "Home", 2, v -> goHome()), weight());
+        bottom.addView(navBtn("↻", "Reload", 3, v -> web().reload()), weight());
+        bottom.addView(navBtn("＋", "New tab", 4, v -> newTab(HOME)), weight());
         bottomWrap.addView(bottom, new FrameLayout.LayoutParams(-1, dp(60)));
         root.addView(bottomWrap);
         setContentView(root);
     }
 
-    private Button toolBtn(String t, View.OnClickListener l) {
+    private Button toolBtn(String t, int pos, View.OnClickListener l) {
         Button b = btn(t, l);
         b.setTextSize(18);
         b.setPadding(0, 0, 0, 0);
-        b.setBackground(pillBg(night ? 0xCC3A1D52 : 0x99FFFFFF,
-            night ? 0x66F48FB1 : 0x55AD1457));
+        b.setBackground(cLightBg(pos, 999));
+        b.setTextColor(0xFF3B174F);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
         lp.leftMargin = dp(5);
         b.setLayoutParams(lp);
@@ -390,7 +502,7 @@ public class MainActivity extends Activity {
         b.setTextSize(13.5f);
         b.setTextColor(0xFF3B174F);
         b.setPadding(dp(4), 0, dp(4), 0);
-        b.setBackground(pillBg(0xFFF48FB1, 0xFFAD1457));
+        b.setBackground(cLightBg(2, 999));
         Drawable icon = getResources().getDrawable(R.drawable.ic_menu_tabs);
         icon.setBounds(0, 0, dp(19), dp(19));
         b.setCompoundDrawables(icon, null, null, null);
@@ -446,7 +558,7 @@ public class MainActivity extends Activity {
         urlBar.setSelection(0);
     }
 
-    private Button navBtn(String icon, String label, boolean active,
+    private Button navBtn(String icon, String label, int pos,
                           View.OnClickListener l) {
         Button b = btn("", l);
         // Bigger, easier-to-tap bottom nav: ~22sp icon over 13sp label.
@@ -460,12 +572,16 @@ public class MainActivity extends Activity {
         b.setTextSize(13);
         b.setLineSpacing(0, 1.0f);
         b.setPadding(0, dp(3), 0, dp(3));
-        if (active) b.setBackground(pillBg(
-            night ? 0xFFAD1457 : 0xFFF48FB1, 0));
+        b.setBackground(cLightBg(pos, 18));
+        b.setTextColor(0xFF3B174F);
         return b;
     }
 
-    private LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, dp(54), 1); }
+    private LinearLayout.LayoutParams weight() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(54), 1);
+        lp.leftMargin = dp(3); lp.rightMargin = dp(3);
+        return lp;
+    }
 
     private Button btn(String t, View.OnClickListener l) {
         Button b = new Button(this);
@@ -584,7 +700,7 @@ public class MainActivity extends Activity {
                     || r.getType() == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE)) {
                 String link = r.getExtra();
                 dialog().setTitle(link)
-                    .setItems(new String[]{"Open in new tab", "Copy link", "Download"}, (d, i) -> {
+                    .setAdapter(cLightAdapter(new String[]{"Open in new tab", "Copy link", "Download"}), (d, i) -> {
                         if (i == 0) newTab(link);
                         else if (i == 1) ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
                                 .setPrimaryClip(ClipData.newPlainText("link", link));
@@ -671,7 +787,7 @@ public class MainActivity extends Activity {
             "＋ Add shortcut to home grid",
             "🗑️ Remove a custom shortcut"};
         dialog().setTitle("Homepage").setIcon(R.drawable.ic_menu_homepage)
-            .setItems(options, (d, i) -> {
+            .setAdapter(cLightAdapter(options), (d, i) -> {
                 if (i == 0) showSetHomepage();
                 else if (i == 1) {
                     String u = web().getUrl();
@@ -689,6 +805,7 @@ public class MainActivity extends Activity {
 
     private void showSetHomepage() {
         EditText in = new EditText(this);
+        styleInput(in);
         in.setHint("example.com or https://example.com");
         in.setText(homepageUrl());
         in.setSingleLine(true);
@@ -715,8 +832,10 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(8), dp(20), 0);
         EditText nameIn = new EditText(this);
+        styleInput(nameIn);
         nameIn.setHint("Name (e.g. My Site)"); nameIn.setSingleLine(true);
         EditText urlIn = new EditText(this);
+        styleInput(urlIn);
         urlIn.setHint("example.com"); urlIn.setSingleLine(true);
         box.addView(nameIn); box.addView(urlIn);
         dialog().setTitle("＋ Add shortcut")
@@ -748,7 +867,7 @@ public class MainActivity extends Activity {
         String[] names = new String[list.size()];
         for (int i = 0; i < list.size(); i++) names[i] = list.get(i)[0] + "\n" + list.get(i)[1];
         dialog().setTitle("🗑️ Remove shortcut")
-            .setItems(names, (d, i) -> {
+            .setAdapter(cLightAdapter(names), (d, i) -> {
                 String removed = list.remove(i)[0];
                 writeList("shortcuts", list);
                 toast("Removed: " + removed);
@@ -828,11 +947,15 @@ public class MainActivity extends Activity {
             .append(";border:1px solid rgba(255,255,255,.75);border-radius:999px;")
             .append("padding:7px 18px;box-shadow:0 8px 24px rgba(173,20,87,.18);font-size:15px}")
             .append(".g{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 12px;margin-top:28px}")
-            .append("a{color:").append(fg)
+            .append("a{color:#3B174F")
             .append(";text-decoration:none;font-size:13.5px;word-break:break-word;")
-            .append("background:").append(card)
+            .append("background:#C8E6C9")
             .append(";border:1px solid rgba(255,255,255,.7);border-radius:22px;")
             .append("padding:14px 4px 11px;box-shadow:0 10px 26px rgba(122,74,140,.16)}")
+            .append(".g a:nth-child(3n+2){background:#C5CAE9}")
+            .append(".g a:nth-child(3n){background:#F8BBD9}")
+            .append(".news a:nth-child(3n+2){background:#C5CAE9}")
+            .append(".news a:nth-child(3n){background:#F8BBD9}")
             .append("a:active{transform:scale(.96)}")
             .append(".i{width:54px;height:54px;line-height:54px;margin:0 auto 7px;border-radius:18px;background:")
             .append(tile).append(";color:#fff;font-size:23px;font-weight:bold;overflow:hidden;")
@@ -844,13 +967,13 @@ public class MainActivity extends Activity {
             .append(".news a{display:block;text-align:left;font-size:15px;line-height:1.4;")
             .append("padding:14px 16px;margin:0 0 10px;border-radius:18px}")
             .append(".news .t{font-weight:bold}")
-            .append(".news .m{margin-top:6px;font-size:12.5px;color:").append(muted).append("}")
+            .append(".news .m{margin-top:6px;font-size:12.5px;color:#7A4A8C}")
             .append(".news-msg{background:").append(card)
             .append(";border:1px solid rgba(255,255,255,.7);border-radius:18px;")
             .append("padding:18px 16px;text-align:center;font-size:14px;color:").append(muted).append("}")
-            .append(".news-msg button{margin-top:10px;border:0;border-radius:999px;cursor:pointer;")
-            .append("padding:8px 22px;font-size:14px;font-weight:bold;color:#fff;")
-            .append("background:linear-gradient(145deg,#E91E63,#8E24AA)}")
+            .append(".news-msg button{margin-top:10px;border:1px solid rgba(255,255,255,.7);border-radius:999px;cursor:pointer;")
+            .append("padding:8px 22px;font-size:14px;font-weight:bold;color:#3B174F;")
+            .append("background:#C8E6C9}")
             .append("</style></head><body>")
             .append("<img class=logo src='").append(LOGO_DATA_URI)
             .append("' alt='DexBrowser logo'>")
@@ -1116,7 +1239,7 @@ public class MainActivity extends Activity {
         if (changed)
             prefs.edit().putString("downloads_json", list.toString()).apply();
         dialog().setTitle("Downloads").setIcon(R.drawable.ic_menu_import)
-            .setItems(rows, (d, i) -> openDownload(entries.get(i)))
+            .setAdapter(cLightAdapter(rows), (d, i) -> openDownload(entries.get(i)))
             .setNeutralButton("Clear list", (d, i) ->
                 dialog().setTitle("Clear download list?")
                     .setMessage("This only clears the list in DexBrowser. "
@@ -1193,7 +1316,7 @@ public class MainActivity extends Activity {
         if (list.isEmpty()) { toast("Empty"); return; }
         String[] names = new String[list.size()];
         for (int i = 0; i < list.size(); i++) names[i] = list.get(i)[0] + "\n" + list.get(i)[1];
-        dialog().setTitle(title).setItems(names, (d, i) -> load(list.get(i)[1]))
+        dialog().setTitle(title).setAdapter(cLightAdapter(names), (d, i) -> load(list.get(i)[1]))
             .setNeutralButton("Clear", (d, i) -> writeList(key, new ArrayList<>()))
             .setNegativeButton("Close", null).show();
     }
@@ -1204,7 +1327,7 @@ public class MainActivity extends Activity {
             String t = tabs.get(i).getTitle();
             names[i] = (i == current ? "● " : "○ ") + (TextUtils.isEmpty(t) ? "Home" : t);
         }
-        dialog().setTitle("Tabs").setIcon(R.drawable.ic_menu_tabs).setItems(names, (d, i) -> { current = i; showCurrent(); })
+        dialog().setTitle("Tabs").setIcon(R.drawable.ic_menu_tabs).setAdapter(cLightAdapter(names), (d, i) -> { current = i; showCurrent(); })
             .setPositiveButton("New tab", (d, i) -> newTab(HOME))
             .setNeutralButton("Close current", (d, i) -> {
                 if (tabs.size() > 1) { tabs.remove(current).destroy(); current = Math.max(0, current - 1); showCurrent(); }
@@ -1213,6 +1336,7 @@ public class MainActivity extends Activity {
 
     private void findInPage() {
         EditText e = new EditText(this); e.setHint("Find in page");
+        styleInput(e);
         dialog().setTitle("Find in page").setIcon(R.drawable.ic_menu_find).setView(e)
             .setPositiveButton("Find", (d, i) -> web().findAllAsync(e.getText().toString()))
             .setNeutralButton("Next", (d, i) -> web().findNext(true))
@@ -1305,7 +1429,7 @@ public class MainActivity extends Activity {
             names[i] = (DNS_PRESETS[i][0].equals(dnsLabel()) ? "● " : "○ ") + DNS_PRESETS[i][0];
         names[DNS_PRESETS.length] = "✏️ Custom DNS (personal DoH URL)…";
         dialog().setTitle("DNS — " + dnsLabel()).setIcon(R.drawable.ic_menu_dns)
-            .setItems(names, (d, i) -> {
+            .setAdapter(cLightAdapter(names), (d, i) -> {
                 if (i < DNS_PRESETS.length) {
                     prefs.edit().putString("dns_name", DNS_PRESETS[i][0])
                             .putString("dns_url", DNS_PRESETS[i][1]).apply();
@@ -1318,6 +1442,7 @@ public class MainActivity extends Activity {
 
     private void customDnsDialog() {
         EditText e = new EditText(this);
+        styleInput(e);
         e.setHint("https://your-dns.example.com/dns-query");
         e.setSingleLine(true);
         String cur = dnsUrl();
@@ -1344,25 +1469,31 @@ public class MainActivity extends Activity {
 
         CheckBox enable = new CheckBox(this);
         enable.setText("Use proxy");
+        enable.setBackground(cLightBg(0, 16));
+        enable.setTextColor(0xFF3B174F);
+        enable.setTypeface(appFont(true));
+        enable.setPadding(dp(16), dp(12), dp(16), dp(12));
         enable.setChecked(prefs.getBoolean("proxy_enabled", false));
         box.addView(enable);
 
         final String[] types = {"http", "https", "socks4", "socks5"};
         final String[] typeLabels = {"HTTP", "HTTPS", "SOCKS4", "SOCKS5"};
         Spinner typeIn = new Spinner(this);
-        typeIn.setAdapter(new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_dropdown_item, typeLabels));
+        typeIn.setAdapter(cLightSpinnerAdapter(typeLabels));
+        typeIn.setBackground(cLightBg(1, 14));
         int savedType = Arrays.asList(types).indexOf(prefs.getString("proxy_type", "http"));
         typeIn.setSelection(savedType >= 0 ? savedType : 0);
         box.addView(typeIn);
 
         EditText hostIn = new EditText(this);
+        styleInput(hostIn);
         hostIn.setHint("Proxy host (e.g. 1.2.3.4 or proxy.example.com)");
         hostIn.setSingleLine(true);
         hostIn.setText(prefs.getString("proxy_host", ""));
         box.addView(hostIn);
 
         EditText portIn = new EditText(this);
+        styleInput(portIn);
         portIn.setHint("Port (e.g. 8080)");
         portIn.setSingleLine(true);
         portIn.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -1371,12 +1502,14 @@ public class MainActivity extends Activity {
         box.addView(portIn);
 
         EditText userIn = new EditText(this);
+        styleInput(userIn);
         userIn.setHint("Username (optional)");
         userIn.setSingleLine(true);
         userIn.setText(prefs.getString("proxy_user", ""));
         box.addView(userIn);
 
         EditText passIn = new EditText(this);
+        styleInput(passIn);
         passIn.setHint("Password (optional)");
         passIn.setSingleLine(true);
         passIn.setInputType(android.text.InputType.TYPE_CLASS_TEXT
@@ -1387,7 +1520,9 @@ public class MainActivity extends Activity {
         TextView note = new TextView(this);
         note.setText("Note: while proxy is ON, custom DNS is paused (proxy resolves names). All proxy types supported: HTTP, HTTPS, SOCKS4, SOCKS5. Username/password is passed for HTTP/HTTPS proxies; some WebView versions may ignore proxy authentication.");
         note.setTextSize(12);
-        note.setPadding(0, dp(8), 0, 0);
+        note.setTextColor(themeFg());
+        note.setTypeface(appFont(false));
+        note.setPadding(0, dp(8), 0, dp(8));
         box.addView(note);
 
         dialog().setTitle("Proxy").setIcon(R.drawable.ic_menu_proxy).setView(box)
@@ -1429,12 +1564,10 @@ public class MainActivity extends Activity {
         return new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, items) {
             @Override public View getView(int pos, View convert, ViewGroup parent) {
                 TextView t = (TextView) super.getView(pos, convert, parent);
+                styleRow(t, pos);
                 t.setCompoundDrawablesWithIntrinsicBounds(icons[pos], 0, 0, 0);
                 t.setCompoundDrawablePadding(dp(14));
-                t.setPadding(dp(18), dp(11), dp(18), dp(11));
-                t.setTextColor(themeFg());
                 t.setTextSize(16);
-                t.setTypeface(appFont(false));
                 return t;
             }
         };
@@ -1497,11 +1630,9 @@ public class MainActivity extends Activity {
                     tv.setCompoundDrawables(null, null, null, null);
                     loadFavicon(domain, this);
                 }
+                styleRow(tv, pos);
                 tv.setCompoundDrawablePadding(dp(14));
-                tv.setPadding(dp(18), dp(11), dp(18), dp(11));
-                tv.setTextColor(themeFg());
                 tv.setTextSize(16);
-                tv.setTypeface(appFont(false));
                 return tv;
             }
         };
@@ -1523,8 +1654,7 @@ public class MainActivity extends Activity {
                 this, android.R.layout.simple_list_item_1, names) {
             @Override public View getView(int pos, View convert, ViewGroup parent) {
                 TextView tv = (TextView) super.getView(pos, convert, parent);
-                tv.setPadding(dp(18), dp(11), dp(18), dp(11));
-                tv.setTextColor(themeFg());
+                styleRow(tv, pos);
                 tv.setTextSize(16);
                 // Preview each row in its own font; Default row = original.
                 String family = FONTS[pos][1];
@@ -1653,16 +1783,18 @@ public class MainActivity extends Activity {
             + "💾 Settings backup · 🔑 Password saving per profile\n\n"
             + "Tap a link below:");
         info.setTextSize(15);
+        info.setTextColor(themeFg());
+        info.setTypeface(appFont(false));
         box.addView(info);
-        box.addView(aboutLink("✈️ Telegram: @DexterBotsHub", "https://t.me/DexterBotsHub"));
-        box.addView(aboutLink("🐙 GitHub: @XDOTDEX", "https://github.com/XDOTDEX"));
+        box.addView(aboutLink("✈️ Telegram: @DexterBotsHub", "https://t.me/DexterBotsHub", 0));
+        box.addView(aboutLink("🐙 GitHub: @XDOTDEX", "https://github.com/XDOTDEX", 1));
         box.addView(aboutLink("🌍 Website: dexterbots.eu.cc/dex-browser",
-                "https://dexterbots.eu.cc/dex-browser/"));
-        TextView donateLink = aboutLink("💖 Donate — support DexBrowser", "");
+                "https://dexterbots.eu.cc/dex-browser/", 2));
+        TextView donateLink = aboutLink("💖 Donate — support DexBrowser", "", 3);
         donateLink.setOnClickListener(v -> showDonate());
         box.addView(donateLink);
         box.addView(aboutLink("Icons designed by Flaticon (Freepik) — flaticon.com",
-                "https://www.flaticon.com/"));
+                "https://www.flaticon.com/", 4));
         dialog().setTitle("About DexBrowser").setIcon(R.drawable.ic_menu_about)
             .setView(box)
             .setPositiveButton("🔄 Check for updates", (d, i) -> checkForUpdates(true))
@@ -1670,13 +1802,19 @@ public class MainActivity extends Activity {
             .setNegativeButton("Close", null).show();
     }
 
-    private TextView aboutLink(String label, String url) {
+    private TextView aboutLink(String label, String url, int pos) {
         TextView t = new TextView(this);
         t.setText(label);
         t.setTextSize(16);
-        t.setTextColor(themeAccent());
+        t.setBackground(cLightBg(pos, 18));
+        t.setTextColor(0xFF3B174F);
         t.setTypeface(appFont(true));
-        t.setPadding(0, dp(10), 0, dp(10));
+        t.setPadding(dp(18), dp(14), dp(18), dp(14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(8);
+        t.setLayoutParams(lp);
         t.setOnClickListener(v -> newTab(url));
         return t;
     }
@@ -1693,12 +1831,13 @@ public class MainActivity extends Activity {
             + "Use the Copy button under an option:");
         intro.setTextSize(15);
         intro.setTextColor(themeFg());
+        intro.setTypeface(appFont(false));
         box.addView(intro);
         box.addView(donateRow("🟨 Binance Agentic Wallet ID",
-            DONATE_BINANCE_AGENTIC_WALLET_ID));
-        box.addView(donateRow("🟡 EVM", DONATE_EVM));
-        box.addView(donateRow("🟣 Solana", DONATE_SOLANA));
-        TextView tg = aboutLink("✈️ Telegram: @DexterBotsHub", "https://t.me/DexterBotsHub");
+            DONATE_BINANCE_AGENTIC_WALLET_ID, 0));
+        box.addView(donateRow("🟡 EVM", DONATE_EVM, 1));
+        box.addView(donateRow("🟣 Solana", DONATE_SOLANA, 2));
+        TextView tg = aboutLink("✈️ Telegram: @DexterBotsHub", "https://t.me/DexterBotsHub", 3);
         box.addView(tg);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
@@ -1707,24 +1846,29 @@ public class MainActivity extends Activity {
             .setNegativeButton("Close", null).show();
     }
 
-    private View donateRow(String label, String address) {
+    private View donateRow(String label, String address, int pos) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(0, dp(12), 0, dp(4));
+        row.setBackground(cLightBg(pos, 18));
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = dp(10);
+        row.setLayoutParams(rowLp);
         TextView t = new TextView(this);
         t.setText(label + "\n" + address);
         t.setTextSize(14);
-        t.setTextColor(themeAccent());
-        t.setTypeface(Typeface.MONOSPACE);
+        t.setTextColor(0xFF3B174F);
+        t.setTypeface(appFont(false));
         t.setTextIsSelectable(true);
         row.addView(t);
         Button copy = new Button(this);
         copy.setText("⧉ Copy");
         copy.setAllCaps(false);
         copy.setTextSize(15);
-        copy.setTypeface(appFont(true));
-        copy.setTextColor(night ? 0xFFFFFFFF : 0xFF3B174F);
-        copy.setBackground(pillBg(night ? 0xFFAD1457 : 0xFFF48FB1, dp(18)));
+        styleButton(copy, pos + 1);
+        copy.setBackground(cLightBg(pos + 1, 999));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(40));
         lp.topMargin = dp(8);
@@ -1797,6 +1941,8 @@ public class MainActivity extends Activity {
                         + "opens. Your profiles, logins and settings "
                         + "stay as they are.");
                     msg.setTextSize(15);
+                    msg.setTextColor(themeFg());
+                    msg.setTypeface(appFont(false));
                     int pad = dp(20);
                     msg.setPadding(pad, dp(8), pad, dp(4));
                     ScrollView scroll = new ScrollView(this);
@@ -2078,6 +2224,7 @@ public class MainActivity extends Activity {
         "https://dexterbots.eu.cc/dex-browser/feedback";
     private void showFeedback() {
         EditText input = new EditText(this);
+        styleInput(input);
         input.setHint("Describe the problem or your suggestion…\n"
             + "e.g. DNS stops working after switching profile");
         input.setMinLines(4);
@@ -2263,7 +2410,7 @@ public class MainActivity extends Activity {
             "⚠️ Clear everything incl. logins\nCookies, storage & passwords for profile “"
                 + activeProfileLabel() + "”. Accounts will log out."};
         dialog().setTitle("Clear data").setIcon(R.drawable.ic_menu_clear)
-            .setItems(options, (d, i) -> {
+            .setAdapter(cLightAdapter(options), (d, i) -> {
                 if (i == 0) clearCacheOnly();
                 else if (i == 1) clearBrowsingData();
                 else confirmClearEverything();
@@ -2453,7 +2600,7 @@ public class MainActivity extends Activity {
                     + profiles.get(i)[1];
         dialog()
             .setTitle("Profiles (" + profiles.size() + ") — unlimited").setIcon(R.drawable.ic_menu_profiles)
-            .setItems(names, (d, i) -> showProfileOptions(i))
+            .setAdapter(cLightAdapter(names), (d, i) -> showProfileOptions(i))
             .setPositiveButton("＋ Add profile", (d, i) -> addProfileDialog())
             .setNegativeButton("Close", null).show();
     }
@@ -2465,7 +2612,7 @@ public class MainActivity extends Activity {
                 ? new String[]{"Switch to this profile", "Rename"}
                 : new String[]{"Switch to this profile", "Rename", "Delete profile & its logins"};
         dialog().setTitle("👤 " + pr[1])
-            .setItems(options, (d, i) -> {
+            .setAdapter(cLightAdapter(options), (d, i) -> {
                 if (i == 0) switchProfile(pr[0]);
                 else if (i == 1) renameProfileDialog(index);
                 else confirmDeleteProfile(index);
@@ -2474,6 +2621,7 @@ public class MainActivity extends Activity {
 
     private void addProfileDialog() {
         EditText e = new EditText(this);
+        styleInput(e);
         e.setHint("Profile name (e.g. Gmail 1) — leave empty for auto name");
         e.setSingleLine(true);
         dialog().setTitle("＋ Add profile").setView(e)
@@ -2499,6 +2647,7 @@ public class MainActivity extends Activity {
 
     private void renameProfileDialog(int index) {
         EditText e = new EditText(this);
+        styleInput(e);
         e.setText(profiles.get(index)[1]);
         e.setSingleLine(true);
         e.setSelection(e.getText().length());
