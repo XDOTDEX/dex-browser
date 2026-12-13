@@ -85,6 +85,7 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - 🌐 **Proxy support** — all proxy types: **HTTP, HTTPS, SOCKS4 and SOCKS5**, with host/port and optional username/password
 - 🔍 **Find in page**
 - 🏠 **Custom homepage** — set any website as your homepage (☰ menu → 🏠 Homepage); the ⌂ home button opens it, or reset to the DexBrowser shortcut home anytime
+- 📰 **News feed on home** — crypto headlines from **Google News** (search: cryptocurrency OR Bitcoin OR BNB OR Binance) as tappable cards below the shortcuts, each with its source and time (e.g. “2h ago”); tap a card to open the story. **ON by default**, toggle anytime in **☰ menu → News feed: ON/OFF**
 - ⭐ **Shortcuts with original icons** — Google, YouTube, Telegram, GitHub, X, Facebook, Binance, Wikipedia, each showing the site's **official favicon** (not a made-up icon); add your own shortcuts with the **＋ Add** tile and their official icon loads automatically
 - ⬇️ **Downloads** — files download via Android DownloadManager to your Downloads folder
 - 👆 **Long-press links** — open in new tab, copy link, or download
@@ -182,8 +183,15 @@ a name + URL; its official icon is fetched automatically. Remove custom
 shortcuts from ☰ menu → 🏠 Homepage → 🗑️ Remove a custom shortcut.
 If you're offline, a simple letter tile shows until the icon can load.
 
-Your homepage and custom shortcuts are saved automatically and included in
-settings backup export/import.
+**News feed:** below the shortcut grid, the home page shows **📰 Top
+headlines** from Google News as cards with the headline, its source and how
+long ago it was published — tap a card to open the story. It is **ON by
+default**; turn it off (or back on) in **☰ menu → News feed: ON/OFF**. If
+headlines can't load (e.g. you're offline), the card area shows a **Retry**
+button instead of a blank space.
+
+Your homepage, custom shortcuts and news-feed choice are saved automatically
+and included in settings backup export/import.
 
 ## 🔍 Search engine
 
@@ -272,7 +280,7 @@ managed in that service's own settings).
 
 ## 💾 Backup & Restore
 
-Export all your settings (proxy, DNS, privacy toggles, night/desktop mode, ad-block, custom homepage, shortcuts and search engine), bookmarks and
+Export all your settings (proxy, DNS, privacy toggles, night/desktop mode, ad-block, custom homepage, shortcuts, search engine and news feed), bookmarks and
 history into one small JSON file, and import it back anytime — perfect after a
 phone reset or on a new phone.
 
