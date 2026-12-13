@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v2.1";
+    private static final String APP_VERSION = "v2.2";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -249,6 +249,10 @@ public class MainActivity extends Activity {
     private final Handler topBarHandler = new Handler(Looper.getMainLooper());
     private final Runnable topBarShowRunnable = () -> setTopBarShown(true, true);
     private EditText urlBar;
+    private android.widget.PopupWindow suggestPopup;
+    private final List<String[]> suggestItems = new ArrayList<>();
+    private ArrayAdapter<String[]> suggestAdapter;
+    private boolean suggestProgrammatic;
     private ProgressBar progress;
     private TextView tabCount;
     private SharedPreferences prefs;
@@ -587,12 +591,25 @@ public class MainActivity extends Activity {
         urlBar.setBackground(pillBg(night ? 0xCC3A1D52 : 0xCCFFFFFF,
             night ? 0x66F48FB1 : 0x66AD1457));
         urlBar.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
-        urlBar.setOnEditorActionListener((v, id, e) -> { loadInput(urlBar.getText().toString()); return true; });
-        urlBar.setOnFocusChangeListener((v, f) -> { if (f) urlBar.selectAll(); });
+        urlBar.setOnEditorActionListener((v, id, e) -> { hideSuggestions(); loadInput(urlBar.getText().toString()); return true; });
+        urlBar.setOnFocusChangeListener((v, f) -> {
+            if (f) { urlBar.selectAll(); updateSuggestions(); }
+            else hideSuggestions();
+        });
+        urlBar.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) {}
+            @Override public void afterTextChanged(android.text.Editable e) {
+                if (!suggestProgrammatic && urlBar.hasFocus()) updateSuggestions();
+            }
+        });
         bar.addView(urlBar, new LinearLayout.LayoutParams(0, dp(40), 1));
 
         bar.addView(toolBtn("⤴", 0, v -> sharePage()));
-        bar.addView(toolBtn("⧉", 1, v -> copyUrl()));
+        Button extBtn = toolBtn("\uD83E\uDDE9", 1, v -> showWalletPicker());
+        extBtn.setTextSize(16);
+        extBtn.setContentDescription("Extensions / Wallets");
+        bar.addView(extBtn);
         tabCount = tabsBtn();
         bar.addView(tabCount);
         bar.addView(settingsBtn());
@@ -789,6 +806,122 @@ public class MainActivity extends Activity {
         s.putExtra(Intent.EXTRA_SUBJECT, web().getTitle());
         s.putExtra(Intent.EXTRA_TEXT, u);
         startActivity(Intent.createChooser(s, "Share"));
+    }
+
+
+    // ---------- Address-bar suggestions (Chrome-style) ----------
+    // While typing: search suggestion first, then matching bookmarks and
+    // history (title + URL + favicon). Tap a row to open it; tap the
+    // arrow to fill the address bar with that text instead.
+    private void hideSuggestions() {
+        if (suggestPopup != null && suggestPopup.isShowing())
+            suggestPopup.dismiss();
+    }
+
+    private void updateSuggestions() {
+        if (urlBar == null || !urlBar.hasFocus()) { hideSuggestions(); return; }
+        String q = urlBar.getText().toString().trim();
+        String ql = q.toLowerCase(Locale.ROOT);
+        suggestItems.clear();
+        if (!q.isEmpty())
+            suggestItems.add(new String[]{q, "Search with " + searchEngineName(), "search"});
+        Set<String> seen = new HashSet<>();
+        int added = 0;
+        for (String key : new String[]{"bookmarks", "history"}) {
+            for (String[] item : readList(key)) {
+                if (added >= 8) break;
+                String title = item[0], url = item[1];
+                if (!seen.add(url)) continue;
+                if (!ql.isEmpty()
+                        && !title.toLowerCase(Locale.ROOT).contains(ql)
+                        && !url.toLowerCase(Locale.ROOT).contains(ql)) continue;
+                suggestItems.add(new String[]{title, url, key});
+                added++;
+            }
+        }
+        if (suggestItems.isEmpty()) { hideSuggestions(); return; }
+        if (suggestPopup == null) {
+            ListView list = new ListView(this);
+            list.setDividerHeight(0);
+            list.setBackground(pillBg(night ? 0xF22A1238 : 0xF2FFFFFF,
+                night ? 0x88F48FB1 : 0x66AD1457));
+            suggestAdapter = new ArrayAdapter<String[]>(this, 0, suggestItems) {
+                @Override public View getView(int pos, View convert, ViewGroup parent) {
+                    String[] item = suggestItems.get(pos);
+                    LinearLayout row = new LinearLayout(MainActivity.this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(12), dp(8), dp(6), dp(8));
+                    TextView icon = new TextView(MainActivity.this);
+                    icon.setGravity(Gravity.CENTER);
+                    icon.setTextSize(17);
+                    String host = "";
+                    try { host = Uri.parse(item[1]).getHost(); } catch (Exception ignored) {}
+                    if ("search".equals(item[2])) {
+                        icon.setText("\\uD83D\\uDD0D");
+                    } else if (host != null && faviconCache.containsKey(host)) {
+                        BitmapDrawable bd = new BitmapDrawable(getResources(), faviconCache.get(host));
+                        bd.setBounds(0, 0, dp(24), dp(24));
+                        icon.setCompoundDrawables(bd, null, null, null);
+                        icon.setText("");
+                    } else {
+                        icon.setText("bookmarks".equals(item[2]) ? "\\u2605" : "\\uD83D\\uDD53");
+                        if (host != null && !host.isEmpty()) loadFavicon(host, this);
+                    }
+                    row.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(34)));
+                    LinearLayout texts = new LinearLayout(MainActivity.this);
+                    texts.setOrientation(LinearLayout.VERTICAL);
+                    TextView title = new TextView(MainActivity.this);
+                    title.setText(item[0]);
+                    title.setTextSize(15);
+                    title.setTextColor(themeFg());
+                    title.setSingleLine(true);
+                    title.setEllipsize(TextUtils.TruncateAt.END);
+                    TextView sub = new TextView(MainActivity.this);
+                    sub.setText(item[1]);
+                    sub.setTextSize(12.5f);
+                    sub.setTextColor(themeMuted());
+                    sub.setSingleLine(true);
+                    sub.setEllipsize(TextUtils.TruncateAt.END);
+                    texts.addView(title);
+                    texts.addView(sub);
+                    row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+                    TextView arrow = new TextView(MainActivity.this);
+                    arrow.setText("\\u2196");
+                    arrow.setTextSize(20);
+                    arrow.setGravity(Gravity.CENTER);
+                    arrow.setTextColor(themeMuted());
+                    arrow.setContentDescription("Fill address bar");
+                    arrow.setOnClickListener(v -> {
+                        suggestProgrammatic = true;
+                        urlBar.setText("search".equals(item[2]) ? item[0] : item[1]);
+                        urlBar.setSelection(urlBar.getText().length());
+                        suggestProgrammatic = false;
+                        updateSuggestions();
+                    });
+                    row.addView(arrow, new LinearLayout.LayoutParams(dp(44), dp(44)));
+                    row.setOnClickListener(v -> {
+                        hideSuggestions();
+                        urlBar.clearFocus();
+                        if ("search".equals(item[2])) loadInput(item[0]);
+                        else load(item[1]);
+                    });
+                    return row;
+                }
+            };
+            list.setAdapter(suggestAdapter);
+            suggestPopup = new android.widget.PopupWindow(list,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, false);
+            suggestPopup.setOutsideTouchable(true);
+            suggestPopup.setInputMethodMode(
+                android.widget.PopupWindow.INPUT_METHOD_NOT_NEEDED);
+        }
+        suggestAdapter.notifyDataSetChanged();
+        int width = rootView == null ? urlBar.getWidth() : rootView.getWidth();
+        suggestPopup.setWidth(Math.max(dp(280), width - dp(16)));
+        if (!suggestPopup.isShowing() && topBar != null)
+            suggestPopup.showAsDropDown(topBar, dp(8), dp(2));
     }
 
     private void copyUrl() {
@@ -1600,9 +1733,9 @@ public class MainActivity extends Activity {
             // low-quality file (not in the APK), muted autoplay + loop,
             // restarts after ~22s. Embedded logo underneath shows while
             // loading and stays as the offline/error fallback.
-            // Tapping the logo/icon opens the GitHub README.
-            .append("<a class=logoLink href='https://github.com/XDOTDEX/dex-browser' ")
-            .append("aria-label='DexBrowser on GitHub'><div class=logoWrap>")
+            // Tapping the logo/icon opens the DexBrowser website.
+            .append("<a class=logoLink href='https://dexterbots.eu.cc/dex-browser/' ")
+            .append("aria-label='DexBrowser website'><div class=logoWrap>")
             .append("<img class=logo src='").append(LOGO_DATA_URI)
             .append("' alt='DexBrowser logo'>")
             .append("<video class=logoVid autoplay muted loop playsinline ")
@@ -1731,6 +1864,7 @@ public class MainActivity extends Activity {
     private void load(String url) { web().loadUrl(url); }
 
     private void loadInput(String input) {
+        hideSuggestions();
         String q = input.trim();
         if (q.isEmpty()) return;
         if (!q.contains(" ") && q.contains(".")) {
@@ -2226,7 +2360,7 @@ public class MainActivity extends Activity {
 
     // Official favicon for a domain via Google's s2 service, cached in
     // memory; fetched off-thread once, then the picker row redraws.
-    private void loadFavicon(String domain, ArrayAdapter<String> adapter) {
+    private void loadFavicon(String domain, ArrayAdapter<?> adapter) {
         if (faviconCache.containsKey(domain) || faviconFetching.contains(domain)) return;
         faviconFetching.add(domain);
         new Thread(() -> {
