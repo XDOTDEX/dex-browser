@@ -41,6 +41,10 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - 🖥 **Desktop mode** — switch between mobile and desktop site view
 - 💾 **Settings backup** — export/import all settings, bookmarks and history as one JSON file; restore everything after a phone reset
 - 👤 **Unlimited profiles** — unlimited isolated containers, each with its own cookies/logins; keep unlimited Gmail/Google accounts signed in, one per profile
+- 🌍 **Custom DNS (DoH)** — presets built in: **AdGuard, AdGuard Family, Cloudflare, Google, Quad9, OpenDNS**, or add your own personal DNS-over-HTTPS URL
+- 🔞 **Block adult content** — one-tap filter for known adult sites (OFF by default, turn on anytime)
+- 🕵️ **Anti-tracking** — blocks tracker/analytics hosts and third-party cookies
+- 📍 **Location control** — OFF by default (all sites denied); ON asks you per site
 - 🌐 **Proxy support** — all proxy types: **HTTP, HTTPS, SOCKS4 and SOCKS5**, with host/port and optional username/password
 - 🔍 **Find in page**
 - 🏠 **Clean homepage** — quick shortcuts: Google, YouTube, Telegram, GitHub, X, Facebook, Binance, Wikipedia
@@ -87,9 +91,42 @@ Note: username/password is passed for HTTP/HTTPS proxies; some Android WebView
 versions may ignore proxy authentication, in which case use a proxy without login
 or one that allows your IP.
 
+## 🌍 Custom DNS
+
+Choose which DNS resolves websites — useful for ad-blocking DNS, family
+filtering, or your own personal DNS server.
+
+1. Open the **☰ menu → 🌍 DNS**.
+2. Pick a preset: **System default, AdGuard DNS, AdGuard Family** (blocks
+   adult sites), **Cloudflare, Google, Quad9** or **OpenDNS** — or tap
+   **✏️ Custom DNS** and paste any DNS-over-HTTPS (DoH) URL, e.g. your
+   personal AdGuard / NextDNS / Pi-hole address.
+3. The page reloads using the new DNS. Your choice is saved and applied on
+   every app start, and it is included in settings backup.
+
+How it works: Android WebView has no public DoH setting, so DexBrowser runs
+a tiny local proxy inside the app that resolves hostnames through your chosen
+DoH provider (with caching, and automatic fallback to system DNS if the
+provider fails). **Conflict note:** if you also turn ON a user proxy
+(HTTP/HTTPS/SOCKS), the proxy wins and custom DNS is paused until the proxy
+is turned off — the app tells you when this happens.
+
+## 🔒 Privacy toggles
+
+All in the **☰ menu**, saved automatically and included in backup:
+
+- **🔞 Block adult content** (OFF by default) — blocks known adult domains
+  and adult-keyword hostnames with a blocked page. For stronger filtering,
+  combine it with **AdGuard Family DNS** above.
+- **🕵️ Anti-tracking** (ON by default) — blocks tracker/analytics hosts
+  (Google Analytics, Facebook Pixel, Hotjar, Mixpanel and more) and blocks
+  third-party cookies.
+- **📍 Location** (OFF by default) — when OFF, every site's location request
+  is denied automatically; when ON, DexBrowser asks you per site.
+
 ## 💾 Backup & Restore
 
-Export all your settings (proxy, night/desktop mode, ad-block), bookmarks and
+Export all your settings (proxy, DNS, privacy toggles, night/desktop mode, ad-block), bookmarks and
 history into one small JSON file, and import it back anytime — perfect after a
 phone reset or on a new phone.
 
