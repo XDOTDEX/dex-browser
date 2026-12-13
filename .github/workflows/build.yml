@@ -41,11 +41,13 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.2
-          name: DexBrowser v2.2 — address suggestions + Extensions icon
+          tag_name: v1.0
+          name: DexBrowser v1.0 — first public release
           body: |
-            - Address-bar suggestions while typing (Chrome-style): search suggestion, bookmarks and history with favicons, tap to open, arrow to fill the address bar
-            - Top copy icon replaced with an Extensions icon opening Extensions / Wallets
-            - Homepage logo tap now opens the DexBrowser website instead of GitHub
-            - Includes the v2.1 security update; same stable signing, in-app update installs over the top (2.1 -> 2.2)
+            DexBrowser v1.0 — first public release. All earlier test builds removed; this is the one current version.
+            - Address-bar suggestions while typing (Chrome-style): search suggestion, bookmarks and history with favicons, tap to open, arrow to fill
+            - Extensions icon in the top bar opening Extensions / Wallets (Binance, MetaMask, Keeper, OKX, Bitget, Phantom)
+            - Homepage logo tap opens the DexBrowser website
+            - Full security update: wallet requests need your approval first, no auto-connect/sign, SSL errors block, proxy password encrypted, updates verified
+            - Unlimited isolated profiles, ad-block, proxy (HTTP/HTTPS/SOCKS4/SOCKS5), custom DNS, night/desktop mode, downloads, backup/restore
           files: out/DexBrowser.apk
