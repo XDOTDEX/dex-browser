@@ -12,8 +12,11 @@ import android.widget.*;
 import java.io.*;
 import java.net.URLEncoder;
 import java.util.*;
+import androidx.webkit.Profile;
+import androidx.webkit.ProfileStore;
 import androidx.webkit.ProxyConfig;
 import androidx.webkit.ProxyController;
+import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -40,6 +43,12 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private boolean night, desktop, adblock = true;
     private String mobileUA;
+    // Profiles: each record is {internalId, displayLabel}. Internal id is the
+    // ProfileStore name (immutable, holds the isolated cookies/storage);
+    // label is user-facing and can be renamed without touching profile data.
+    private final List<String[]> profiles = new ArrayList<>();
+    private String activeProfileId;
+    private boolean suppressSaveTabs;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -47,11 +56,13 @@ public class MainActivity extends Activity {
         night = prefs.getBoolean("night", false);
         desktop = prefs.getBoolean("desktop", false);
         adblock = prefs.getBoolean("adblock", true);
+        loadProfiles();
+        deletePendingProfiles();
         applySavedProxy(false);
         buildUi();
-        String start = getIntent() != null && getIntent().getData() != null
-                ? getIntent().getDataString() : HOME;
-        newTab(start);
+        restoreTabs();
+        if (getIntent() != null && getIntent().getData() != null)
+            newTab(getIntent().getDataString());
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -113,6 +124,14 @@ public class MainActivity extends Activity {
 
     private WebView makeWebView() {
         WebView w = new WebView(this);
+        if (profilesSupported()) {
+            // Must be set before any content loads so this tab uses the
+            // active profile's isolated cookies/storage (its own logins).
+            try {
+                ProfileStore.getInstance().getOrCreateProfile(activeProfileId);
+                WebViewCompat.setProfile(w, activeProfileId);
+            } catch (Exception ignored) {}
+        }
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -127,8 +146,9 @@ public class MainActivity extends Activity {
         mobileUA = s.getUserAgentString();
         applyUa(s);
         if (Build.VERSION.SDK_INT >= 29) s.setForceDark(night ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
+        CookieManager cm = activeCookieManager();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(w, true);
 
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -198,7 +218,7 @@ public class MainActivity extends Activity {
             .append("<style>body{font-family:sans-serif;background:").append(bg).append(";color:").append(fg)
             .append(";text-align:center;padding:24px}h1{font-size:30px}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}")
             .append("a{color:").append(fg).append(";text-decoration:none;font-size:13px}.i{width:52px;height:52px;line-height:52px;margin:auto;border-radius:14px;background:#22c55e;color:#fff;font-size:22px;font-weight:bold}</style></head><body>")
-            .append("<h1>DexBrowser</h1><p>Fast &amp; light</p><div class=g>");
+            .append("<h1>DexBrowser</h1><p>Fast &amp; light</p><p>👤 ").append(activeProfileLabel()).append("</p><div class=g>");
         for (String[] s : sites)
             sb.append("<a href='").append(s[1]).append("'><div class=i>").append(s[0].charAt(0))
               .append("</div>").append(s[0]).append("</a>");
@@ -433,6 +453,7 @@ public class MainActivity extends Activity {
             (night ? "☀ Day mode" : "🌙 Night mode"),
             (desktop ? "📱 Mobile mode" : "🖥 Desktop mode"),
             (adblock ? "🛡 Ad-block: ON" : "🛡 Ad-block: OFF"),
+            "👤 Profiles: " + activeProfileLabel(),
             (prefs.getBoolean("proxy_enabled", false)
                 ? "🌐 Proxy: ON (" + prefs.getString("proxy_type", "http").toUpperCase() + " "
                   + prefs.getString("proxy_host", "") + ":" + prefs.getInt("proxy_port", 0) + ")"
@@ -451,27 +472,267 @@ public class MainActivity extends Activity {
                 case 1: showList("bookmarks", "Bookmarks"); break;
                 case 2: showList("history", "History"); break;
                 case 3: findInPage(); break;
-                case 4: night = !night; prefs.edit().putBoolean("night", night).apply(); recreate(); break;
+                case 4: night = !night; prefs.edit().putBoolean("night", night).apply(); saveTabs(); recreate(); break;
                 case 5: desktop = !desktop; prefs.edit().putBoolean("desktop", desktop).apply();
                         for (WebView w : tabs) { applyUa(w.getSettings()); w.reload(); } break;
                 case 6: adblock = !adblock; prefs.edit().putBoolean("adblock", adblock).apply();
                         toast("Ad-block " + (adblock ? "ON" : "OFF")); web().reload(); break;
-                case 7: showProxyDialog(); break;
-                case 8: exportSettings(); break;
-                case 9: importSettings(); break;
-                case 10: {
+                case 7: showProfiles(); break;
+                case 8: showProxyDialog(); break;
+                case 9: exportSettings(); break;
+                case 10: importSettings(); break;
+                case 11: {
                     Intent s = new Intent(Intent.ACTION_SEND); s.setType("text/plain");
                     s.putExtra(Intent.EXTRA_TEXT, web().getUrl());
                     startActivity(Intent.createChooser(s, "Share")); break; }
-                case 11: {
-                    CookieManager.getInstance().removeAllCookies(null);
-                    WebStorage.getInstance().deleteAllData();
+                case 12: {
+                    activeCookieManager().removeAllCookies(null);
+                    activeWebStorage().deleteAllData();
                     web().clearCache(true); web().clearHistory();
                     writeList("history", new ArrayList<>()); toast("Data cleared"); break; }
             }
         }).show();
     }
 
+
+    // ---------- Profiles (unlimited isolated containers, e.g. one Gmail each) ----------
+
+    private boolean profilesSupported() {
+        return WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
+    }
+
+    private String cleanLabel(String label) {
+        String l = label == null ? "" : label.replace("\n", " ").replace("\t", " ").trim();
+        if (l.length() > 40) l = l.substring(0, 40).trim();
+        return l.isEmpty() ? "Profile" : l;
+    }
+
+    private void ensureDefaultProfile() {
+        for (String[] pr : profiles)
+            if (pr[0].equals(Profile.DEFAULT_PROFILE_NAME)) return;
+        profiles.add(0, new String[]{Profile.DEFAULT_PROFILE_NAME, "Default"});
+    }
+
+    private boolean profileExists(String id) {
+        for (String[] pr : profiles) if (pr[0].equals(id)) return true;
+        return false;
+    }
+
+    private String activeProfileLabel() {
+        for (String[] pr : profiles) if (pr[0].equals(activeProfileId)) return pr[1];
+        return "Default";
+    }
+
+    private void loadProfiles() {
+        profiles.clear();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString("profiles_json", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String id = o.optString("id", "").trim();
+                if (!id.isEmpty() && !profileExists(id))
+                    profiles.add(new String[]{id, cleanLabel(o.optString("label", id))});
+            }
+        } catch (Exception ignored) {}
+        ensureDefaultProfile();
+        activeProfileId = prefs.getString("active_profile_id", Profile.DEFAULT_PROFILE_NAME);
+        if (!profileExists(activeProfileId)) activeProfileId = Profile.DEFAULT_PROFILE_NAME;
+        if (!profilesSupported()) activeProfileId = Profile.DEFAULT_PROFILE_NAME;
+        saveProfiles();
+    }
+
+    private void saveProfiles() {
+        try {
+            JSONArray arr = new JSONArray();
+            for (String[] pr : profiles)
+                arr.put(new JSONObject().put("id", pr[0]).put("label", pr[1]));
+            prefs.edit().putString("profiles_json", arr.toString())
+                    .putString("active_profile_id", activeProfileId).apply();
+        } catch (Exception ignored) {}
+    }
+
+    private CookieManager activeCookieManager() {
+        if (profilesSupported()) {
+            try {
+                return ProfileStore.getInstance()
+                        .getOrCreateProfile(activeProfileId).getCookieManager();
+            } catch (Exception ignored) {}
+        }
+        return CookieManager.getInstance();
+    }
+
+    private WebStorage activeWebStorage() {
+        if (profilesSupported()) {
+            try {
+                return ProfileStore.getInstance()
+                        .getOrCreateProfile(activeProfileId).getWebStorage();
+            } catch (Exception ignored) {}
+        }
+        return WebStorage.getInstance();
+    }
+
+    private void saveTabs() {
+        if (tabs.isEmpty() || activeProfileId == null) return;
+        StringBuilder sb = new StringBuilder();
+        for (WebView w : tabs) {
+            String u = w.getUrl();
+            sb.append(u == null ? HOME : u).append("\n");
+        }
+        prefs.edit().putString("tabs_" + activeProfileId, sb.toString())
+                .putInt("tab_current_" + activeProfileId, current).apply();
+    }
+
+    private void restoreTabs() {
+        String raw = prefs.getString("tabs_" + activeProfileId, "");
+        List<String> urls = new ArrayList<>();
+        if (!raw.isEmpty()) for (String u : raw.split("\n"))
+            if (!u.trim().isEmpty() && urls.size() < 20) urls.add(u.trim());
+        if (urls.isEmpty()) urls.add(HOME);
+        for (String u : urls) {
+            WebView w = makeWebView();
+            tabs.add(w);
+            w.loadUrl(u);
+        }
+        current = Math.min(Math.max(0,
+                prefs.getInt("tab_current_" + activeProfileId, 0)), tabs.size() - 1);
+        showCurrent();
+    }
+
+    /** Destroy all tab WebViews and recreate them under the active profile. */
+    private void rebuildTabs() {
+        for (WebView w : tabs) w.destroy();
+        tabs.clear();
+        container.removeAllViews();
+        restoreTabs();
+    }
+
+    private void switchProfile(String id) {
+        if (id.equals(activeProfileId)) { toast("Already on " + activeProfileLabel()); return; }
+        if (!profilesSupported()) {
+            toast("Profiles need a newer Android System WebView / Chrome. Please update it.");
+            return;
+        }
+        saveTabs();
+        activeProfileId = id;
+        saveProfiles();
+        rebuildTabs();
+        toast("👤 " + activeProfileLabel());
+    }
+
+    private void showProfiles() {
+        if (!profilesSupported()) {
+            toast("Profiles need a newer Android System WebView / Chrome. Please update it.");
+            return;
+        }
+        String[] names = new String[profiles.size()];
+        for (int i = 0; i < profiles.size(); i++)
+            names[i] = (profiles.get(i)[0].equals(activeProfileId) ? "● " : "○ ")
+                    + profiles.get(i)[1];
+        new AlertDialog.Builder(this)
+            .setTitle("👤 Profiles (" + profiles.size() + ") — unlimited")
+            .setItems(names, (d, i) -> showProfileOptions(i))
+            .setPositiveButton("＋ Add profile", (d, i) -> addProfileDialog())
+            .setNegativeButton("Close", null).show();
+    }
+
+    private void showProfileOptions(int index) {
+        String[] pr = profiles.get(index);
+        boolean isDefault = pr[0].equals(Profile.DEFAULT_PROFILE_NAME);
+        String[] options = isDefault
+                ? new String[]{"Switch to this profile", "Rename"}
+                : new String[]{"Switch to this profile", "Rename", "Delete profile & its logins"};
+        new AlertDialog.Builder(this).setTitle("👤 " + pr[1])
+            .setItems(options, (d, i) -> {
+                if (i == 0) switchProfile(pr[0]);
+                else if (i == 1) renameProfileDialog(index);
+                else confirmDeleteProfile(index);
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void addProfileDialog() {
+        EditText e = new EditText(this);
+        e.setHint("Profile name (e.g. Gmail 1) — leave empty for auto name");
+        e.setSingleLine(true);
+        new AlertDialog.Builder(this).setTitle("＋ Add profile").setView(e)
+            .setPositiveButton("Create", (d, i) -> {
+                String label = e.getText().toString().trim();
+                if (label.isEmpty()) {
+                    int n = profiles.size();
+                    do { n++; label = "Profile " + n; }
+                    while (labelExists(label));
+                }
+                label = cleanLabel(label);
+                String id = "dex_profile_" + System.currentTimeMillis();
+                profiles.add(new String[]{id, label});
+                saveProfiles();
+                switchProfile(id);
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    private boolean labelExists(String label) {
+        for (String[] pr : profiles) if (pr[1].equalsIgnoreCase(label)) return true;
+        return false;
+    }
+
+    private void renameProfileDialog(int index) {
+        EditText e = new EditText(this);
+        e.setText(profiles.get(index)[1]);
+        e.setSingleLine(true);
+        e.setSelection(e.getText().length());
+        new AlertDialog.Builder(this).setTitle("Rename profile").setView(e)
+            .setPositiveButton("Save", (d, i) -> {
+                profiles.get(index)[1] = cleanLabel(e.getText().toString());
+                saveProfiles();
+                toast("Renamed to " + profiles.get(index)[1]);
+                if (profiles.get(index)[0].equals(activeProfileId)) web().reload();
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void confirmDeleteProfile(int index) {
+        String[] pr = profiles.get(index);
+        new AlertDialog.Builder(this).setTitle("Delete " + pr[1] + "?")
+            .setMessage("This deletes this profile's cookies, storage and logins (e.g. its Gmail). This cannot be undone.")
+            .setPositiveButton("Delete", (d, i) -> deleteProfile(index))
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void deleteProfile(int index) {
+        String id = profiles.get(index)[0];
+        String label = profiles.get(index)[1];
+        if (id.equals(activeProfileId)) switchProfile(Profile.DEFAULT_PROFILE_NAME);
+        profiles.remove(index);
+        prefs.edit().remove("tabs_" + id).remove("tab_current_" + id).apply();
+        saveProfiles();
+        boolean deleted = false;
+        try { deleted = ProfileStore.getInstance().deleteProfile(id); }
+        catch (Exception ignored) {}
+        if (deleted) {
+            toast("Deleted profile " + label);
+        } else {
+            // Profile was loaded this session; AndroidX refuses to delete it
+            // until restart. Queue it and delete on next app start.
+            Set<String> pending = new HashSet<>(
+                    prefs.getStringSet("pending_delete_profiles", new HashSet<>()));
+            pending.add(id);
+            prefs.edit().putStringSet("pending_delete_profiles", pending).apply();
+            toast("Profile " + label + " will be fully deleted on next app restart");
+        }
+    }
+
+    private void deletePendingProfiles() {
+        if (!profilesSupported()) return;
+        Set<String> pending = prefs.getStringSet("pending_delete_profiles", null);
+        if (pending == null || pending.isEmpty()) return;
+        Set<String> left = new HashSet<>();
+        for (String id : pending) {
+            if (profileExists(id)) continue;  // recreated/imported again; keep it
+            try {
+                if (!ProfileStore.getInstance().deleteProfile(id)) left.add(id);
+            } catch (Exception e) { left.add(id); }
+        }
+        prefs.edit().putStringSet("pending_delete_profiles", left).apply();
+    }
 
     // ---------- Settings backup: export / import (JSON using Storage Access Framework) ----------
 
@@ -524,6 +785,11 @@ public class MainActivity extends Activity {
             prefJson.put(e.getKey(), item);
         }
         root.put("prefs", prefJson);
+        JSONArray profArr = new JSONArray();
+        for (String[] pr : profiles)
+            profArr.put(new JSONObject().put("id", pr[0]).put("label", pr[1]));
+        root.put("profiles", profArr);
+        root.put("activeProfileId", activeProfileId);
         root.put("bookmarks", listToJson("bookmarks"));
         root.put("history", listToJson("history"));
         return root.toString(2);
@@ -581,6 +847,28 @@ public class MainActivity extends Activity {
         }
         ed.commit();
 
+        int profileCount = -1;
+        JSONArray profArr = root.optJSONArray("profiles");
+        if (profArr != null) {
+            List<String[]> imported = new ArrayList<>();
+            for (int i = 0; i < profArr.length(); i++) {
+                JSONObject o = profArr.optJSONObject(i);
+                if (o == null) continue;
+                String id = o.optString("id", "").trim();
+                if (id.isEmpty()) continue;
+                boolean dup = false;
+                for (String[] e : imported) if (e[0].equals(id)) dup = true;
+                if (!dup) imported.add(new String[]{id, cleanLabel(o.optString("label", id))});
+            }
+            if (!imported.isEmpty()) {
+                profiles.clear(); profiles.addAll(imported);
+                ensureDefaultProfile();
+                String wantActive = root.optString("activeProfileId", "");
+                activeProfileId = profileExists(wantActive) ? wantActive : profiles.get(0)[0];
+                saveProfiles();
+                profileCount = profiles.size();
+            }
+        }
         int bookmarkCount = -1, historyCount = -1;
         JSONArray bookmarks = root.optJSONArray("bookmarks");
         if (bookmarks != null) bookmarkCount = restoreList(bookmarks, "bookmarks");
@@ -598,11 +886,12 @@ public class MainActivity extends Activity {
                 w.getSettings().setForceDark(night ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
         }
         String msg = "Imported: " + prefCount + " settings"
+                + (profileCount >= 0 ? ", " + profileCount + " profiles" : "")
                 + (bookmarkCount >= 0 ? ", " + bookmarkCount + " bookmarks" : "")
                 + (historyCount >= 0 ? ", " + historyCount + " history" : "");
         toast(msg);
-        if (night != oldNight) recreate();  // rebuild UI colours, like the night toggle
-        else if (!tabs.isEmpty()) web().reload();
+        if (night != oldNight) { suppressSaveTabs = true; recreate(); }  // rebuild UI colours, like the night toggle
+        else rebuildTabs();  // tabs must use the (possibly new) active profile
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -635,6 +924,8 @@ public class MainActivity extends Activity {
             }
         }
     }
+
+    @Override protected void onPause() { super.onPause(); if (!suppressSaveTabs) saveTabs(); }
 
     @Override public void onBackPressed() {
         if (web().canGoBack()) web().goBack(); else super.onBackPressed();
