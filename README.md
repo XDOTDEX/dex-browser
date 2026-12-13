@@ -27,7 +27,7 @@ Just the web — beautifully fast. 🚀
 <img src="assets/ui-menu.png" width="300" alt="DexBrowser menu UI" />
 </div>
 
-> 🏠 **Home** — official shortcut logos, Privacy Shield &nbsp;·&nbsp; ☰ **Menu** — About, updates, profiles, proxy, DNS & privacy
+> 🏠 **Home** — official shortcut logos, Privacy Shield &nbsp;·&nbsp; ⚙️ **Settings menu** — About, updates, profiles, proxy, DNS & privacy
 
 ---
 
@@ -73,13 +73,13 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - ⚡ **Fast & light** — native Android + WebView, zero heavy libraries, tiny APK size, low memory use
 - 🛡 **Built-in ad-block** — blocks known ad/tracker hosts, toggle on/off in menu; less data, faster pages
 - 🔎 **Smart address bar** — type a URL or search directly with your chosen search engine
-- 🔍 **Search engine choice** — **☰ menu → Search engine**: **Google (default), DuckDuckGo, Brave, Yahoo, Bing, Yandex, Ecosia, Startpage, Perplexity, Baidu** — saved automatically, included in settings backup, no extra APK size
-- 🔤 **Font setting** — **☰ menu → Font**: **Default (original, selected by default — no custom font)**, **Roboto**, **Serif** or **Monospace**; applies to the app UI and home page, saved automatically and included in settings backup
+- 🔍 **Search engine choice** — **⚙️ settings menu → Search engine**: **Google (default), DuckDuckGo, Brave, Yahoo, Bing, Yandex, Ecosia, Startpage, Perplexity, Baidu** — saved automatically, included in settings backup, no extra APK size
+- 🔤 **Font setting** — **⚙️ settings menu → Font**: **Default (original, selected by default — no custom font)**, **Roboto**, **Serif** or **Monospace**; applies to the app UI and home page, saved automatically and included in settings backup
 - 🗂 **Tabs** — prominent pink **Tabs N** button in the top bar (Flaticon tabs icon + open-tab count), tap for the tab switcher, new/close tab
 - ★ **Bookmarks** — save and open your favourite sites
 - 🕘 **History** — last 200 pages, one tap to revisit, clear anytime
-- 🌸 **Premium pink theme** (default) — pink-to-lavender gradient, dark purple text, rounded glass cards, floating pill navigation, original default font (changeable in **☰ menu → Font**)
-- 🐸 **Frog-drive logo animation** — the homepage logo area plays a looping frog-drive video, streamed from the creator's domain (low-quality small file, **not embedded in the APK**, so the app stays tiny); the logo image shows offline / if the video cannot load
+- 🌸 **Premium pink theme** (default) — pink-to-lavender gradient, dark purple text, rounded glass cards, floating pill navigation, original default font (changeable in **⚙️ settings menu → Font**)
+- 🐸 **Frog-drive logo animation** — the homepage logo area plays a looping frog-drive video, streamed from the creator's domain (low-quality small file, **not embedded in the APK**, so the app stays tiny); the logo image shows offline / if the video cannot load; **tap the logo to open the GitHub README**
 - ↕️ **Scroll-hide top bar (Chrome-style)** — scrolling down a page hides the top URL/tab bar for more room; scrolling up or reaching the top brings it back
 - 🎨 **C-light premium buttons** — every button and dialog row (menu, profiles, clear data, donate, search engine, font, proxy, DNS, homepage, downloads, tabs, about, feedback, updates) is a rounded card cycling light green `#C8E6C9`, light indigo `#C5CAE9` and light pink `#F8BBD9`
 - 🌙 **Night mode** — dark purple-pink UI + forced dark web pages
@@ -92,26 +92,26 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - 📍 **Location control** — OFF by default (all sites denied); ON asks you per site
 - 🌐 **Proxy support** — all proxy types: **HTTP, HTTPS, SOCKS4 and SOCKS5**, with host/port and optional username/password
 - 🔍 **Find in page**
-- 🏠 **Custom homepage** — set any website as your homepage (☰ menu → 🏠 Homepage); the ⌂ home button opens it, or reset to the DexBrowser shortcut home anytime
-- 📰 **News feed on home** — crypto headlines from **Google News** (search: cryptocurrency OR Bitcoin OR BNB OR Binance) as tappable cards below the shortcuts, each with its source and time (e.g. “2h ago”); tap a card to open the story. **ON by default**, toggle anytime in **☰ menu → News feed: ON/OFF**
+- 🏠 **Custom homepage** — set any website as your homepage (⚙️ settings menu → 🏠 Homepage); the ⌂ home button opens it, or reset to the DexBrowser shortcut home anytime
+- 📰 **News feed on home** — crypto headlines from **Google News** (search: cryptocurrency OR Bitcoin OR BNB OR Binance) as tappable cards below the shortcuts, each with its source and time (e.g. “2h ago”); tap a card to open the story. **ON by default**, toggle anytime in **⚙️ settings menu → News feed: ON/OFF**
 - ⭐ **Shortcuts with original icons** — Google, YouTube, Telegram, GitHub, X, Facebook, Binance, Wikipedia, each showing the site's **official favicon** (not a made-up icon); add your own shortcuts with the **＋ Add** tile and their official icon loads automatically
-- ⬇️ **Downloads** — files download via Android DownloadManager to your Downloads folder; **☰ menu → Downloads** lists everything downloaded in DexBrowser with its status (Downloading % / Complete / Failed), date and size — tap a completed file to open it, tap a failed one to retry, or **Clear list** (files stay in your Downloads folder)
+- ⬇️ **Downloads** — files download via Android DownloadManager to your Downloads folder; **⚙️ settings menu → Downloads** lists everything downloaded in DexBrowser with its status (Downloading % / Complete / Failed), date and size — tap a completed file to open it, tap a failed one to retry, or **Clear list** (files stay in your Downloads folder)
 - 👆 **Long-press links** — open in new tab, copy link, or download
 - 🔑 **Password saving per profile** — saved logins/passwords stay inside their own profile, isolated from other profiles
 - 🧹 **Clear data, safely** — clear cache or browsing data **without losing logins**; only the explicit "Clear everything incl. logins" option signs accounts out
 - 🔗 **Share page** and **⧉ Copy URL** — buttons in the compact top toolbar and in the menu; the address bar always shows the current URL
 - 📱 Opens `http/https` links from other apps
-- 🔄 **In-app updates with changelog** — DexBrowser checks for a new version on start (max once a day) and anytime via **☰ menu → 🔄 Check for updates**; the **"Update available"** dialog shows **✨ What's new / Fixed** (the release notes) so you see exactly what changed, tap **⬇️ Download** and the APK downloads **inside the app** (no website), then the installer opens
-- 💖 **Donate** — a **Donation service is available inside the app** (**☰ menu / ℹ️ About → 💖 Donate**); install DexBrowser and open it there to support the creator
-- 💬 **Send feedback direct to the creator** — **☰ menu / ℹ️ About → 💬 Send feedback → 🚀 Send**: your message goes straight to the creator's Telegram bot from inside the app (with a 💖 thank-you animation). GitHub issue / Telegram channel fallbacks included
-- 🎨 **Flaticon menu icons** — the ☰ menu and dialogs use real icons from [Flaticon](https://www.flaticon.com/) instead of emoji (credit below)
-- ℹ️ **About** — single option at the very top of the ☰ menu; opens app/version, creator **Dexter**, tappable Telegram **[@DexterBotsHub](https://t.me/DexterBotsHub)**, GitHub **[@XDOTDEX](https://github.com/XDOTDEX)**, website and feature summary
+- 🔄 **In-app updates with changelog** — DexBrowser checks for a new version on start (max once a day) and anytime via **⚙️ settings menu → 🔄 Check for updates**; the **"Update available"** dialog shows **✨ What's new / Fixed** (the release notes) so you see exactly what changed, tap **⬇️ Download** and the APK downloads **inside the app** (no website), then the installer opens
+- 💖 **Donate** — a **Donation service is available inside the app** (**⚙️ settings menu / ℹ️ About → 💖 Donate**) with **Binance UID**, EVM and Solana options (Copy buttons); install DexBrowser and open it there to support the creator
+- 💬 **Send feedback direct to the creator** — **⚙️ settings menu / ℹ️ About → 💬 Send feedback → 🚀 Send**: your message goes straight to the creator's Telegram bot from inside the app (with a 💖 thank-you animation). GitHub issue / Telegram channel fallbacks included
+- 🎨 **Flaticon menu icons** — the ⚙️ settings menu and dialogs use real icons from [Flaticon](https://www.flaticon.com/) instead of emoji (credit below)
+- ℹ️ **About** — single option at the very top of the ⚙️ settings menu; opens app/version, creator **Dexter**, tappable Telegram **[@DexterBotsHub](https://t.me/DexterBotsHub)**, GitHub **[@XDOTDEX](https://github.com/XDOTDEX)**, website and feature summary
 
 ## 🔄 Updates & 👑 Creator
 
 **Updating DexBrowser:** the app checks GitHub Releases for a newer version
 automatically on start (at most once per day), or check anytime yourself via
-**☰ menu → 🔄 Check for updates**. If a new version is out, an
+**⚙️ settings menu → 🔄 Check for updates**. If a new version is out, an
 **"Update available"** dialog appears inside the app showing the release
 notes under **✨ What's new / Fixed**, so you can see what was updated and
 what was fixed before installing. Tap **⬇️ Download** and the
@@ -124,14 +124,14 @@ settings stay untouched. If you're
 already on the latest version, a manual check simply says so.
 
 **Creator:** DexBrowser is made by **👑 Dexter**. Tap **ℹ️ About** at the very
-top of the ☰ menu for app/version, creator details, website, feature summary
+top of the ⚙️ settings menu for app/version, creator details, website, feature summary
 and these tappable links:
 
 - ✈️ Telegram channel: **[@DexterBotsHub](https://t.me/DexterBotsHub)** — bots & services, updates and support
 - 🐙 GitHub: **[@XDOTDEX](https://github.com/XDOTDEX)** — source code and releases
 
 **Feedback & bug reports:** found a problem, or want a feature? Open
-**☰ menu → 💬 Send feedback** (also in **ℹ️ About**), write what happened, then
+**⚙️ settings menu → 💬 Send feedback** (also in **ℹ️ About**), write what happened, then
 tap **🚀 Send** — it goes **directly to the creator** from inside the app
 (app version + device auto-added, no account needed) and you get a 💖
 thank-you animation. Prefer public? **🐙 GitHub issue** opens a prefilled
@@ -141,8 +141,9 @@ issue, or **✈️ Telegram** copies your text and opens the
 ## 💖 Donate
 
 DexBrowser is **free and open source**. A **Donation service is available
-inside the app** — install DexBrowser, then open **☰ menu / ℹ️ About →
-💖 Donate** there to support the creator. Thank you! 💖
+inside the app** — install DexBrowser, then open **⚙️ settings menu / ℹ️ About →
+💖 Donate** there for the **Binance UID** (with Copy button) and the EVM/Solana
+addresses below. Thank you! 💖
 
 **EVM:**
 ```
@@ -161,12 +162,12 @@ profiles remove that limit: **create unlimited profiles**, and each profile is
 fully isolated — its own cookies, storage and logins. Sign in to a different
 Gmail/Google account in each profile and they all stay logged in.
 
-1. Open the **☰ menu → 👤 Profiles**.
+1. Open the **⚙️ settings menu → 👤 Profiles**.
 2. Tap **＋ Add profile**, give it a name (e.g. `Gmail 1`, `Work`, `Personal`)
    or leave it empty for an auto name. The new profile opens immediately.
 3. Sign in to Gmail/Google in that profile.
 4. Repeat for as many accounts as you want — there is **no limit**.
-5. Switch anytime from **☰ menu → 👤 Profiles**; each profile keeps its own
+5. Switch anytime from **⚙️ settings menu → 👤 Profiles**; each profile keeps its own
    tabs, and the homepage shows the active profile name.
 6. Tap a profile in the list to **rename** it, or **delete** it together with
    its logins. The Default profile (your existing data) cannot be deleted.
@@ -179,7 +180,7 @@ profile once again.
 
 ## 🏠 Homepage & ⭐ Shortcuts
 
-**Custom homepage:** open **☰ menu → 🏠 Homepage** and set any website
+**Custom homepage:** open **⚙️ settings menu → 🏠 Homepage** and set any website
 (e.g. `example.com`) — the **⌂ home button** then opens your website.
 You can also tap **📌 Use current page as homepage** while browsing, or
 **Reset to DexBrowser home** to go back to the built-in shortcut page.
@@ -188,15 +189,15 @@ New tabs still open the shortcut home, so your shortcuts stay one tap away.
 **Shortcuts with original icons:** the home grid shows Google, YouTube,
 Telegram, GitHub, X, Facebook, Binance and Wikipedia with each site's
 **official favicon** — the real icon, not an imitation. Tap the **＋ Add**
-tile (or ☰ menu → 🏠 Homepage → ＋ Add shortcut) to add your own site with
+tile (or ⚙️ settings menu → 🏠 Homepage → ＋ Add shortcut) to add your own site with
 a name + URL; its official icon is fetched automatically. Remove custom
-shortcuts from ☰ menu → 🏠 Homepage → 🗑️ Remove a custom shortcut.
+shortcuts from ⚙️ settings menu → 🏠 Homepage → 🗑️ Remove a custom shortcut.
 If you're offline, a simple letter tile shows until the icon can load.
 
 **News feed:** below the shortcut grid, the home page shows **📰 Top
 headlines** from Google News as cards with the headline, its source and how
 long ago it was published — tap a card to open the story. It is **ON by
-default**; turn it off (or back on) in **☰ menu → News feed: ON/OFF**. If
+default**; turn it off (or back on) in **⚙️ settings menu → News feed: ON/OFF**. If
 headlines can't load (e.g. you're offline), the card area shows a **Retry**
 button instead of a blank space.
 
@@ -205,7 +206,7 @@ and included in settings backup export/import.
 
 ## 🔍 Search engine
 
-Pick which engine the address bar searches with — **☰ menu → Search engine**.
+Pick which engine the address bar searches with — **⚙️ settings menu → Search engine**.
 In order: **Google (default), DuckDuckGo, Brave, Yahoo, Bing, Yandex,
 Ecosia, Startpage, Perplexity, Baidu**. Your choice is saved automatically,
 applies to the next address-bar search, and is included in settings backup
@@ -216,7 +217,7 @@ just search links inside the app.
 
 DexBrowser supports **all proxy types: HTTP, HTTPS, SOCKS4 and SOCKS5**.
 
-1. Open the **☰ menu → 🌐 Proxy**.
+1. Open the **⚙️ settings menu → 🌐 Proxy**.
 2. Tick **Use proxy** and choose the type: **HTTP / HTTPS / SOCKS4 / SOCKS5**.
 3. Enter the proxy **host** (IP or domain) and **port**.
 4. Optionally enter **username/password** if your proxy needs login.
@@ -232,7 +233,7 @@ or one that allows your IP.
 Choose which DNS resolves websites — useful for ad-blocking DNS, family
 filtering, or your own personal DNS server.
 
-1. Open the **☰ menu → 🌍 DNS**.
+1. Open the **⚙️ settings menu → 🌍 DNS**.
 2. Pick a preset: **System default, AdGuard DNS, AdGuard Family** (blocks
    adult sites), **Cloudflare, Google, Quad9** or **OpenDNS** — or tap
    **✏️ Custom DNS** and paste any DNS-over-HTTPS (DoH) URL, e.g. your
@@ -249,7 +250,7 @@ is turned off — the app tells you when this happens.
 
 ## 🔒 Privacy toggles
 
-All in the **☰ menu**, saved automatically and included in backup:
+All in the **⚙️ settings menu**, saved automatically and included in backup:
 
 - **🔞 Block adult content** (OFF by default) — blocks known adult domains
   and adult-keyword hostnames with a blocked page. For stronger filtering,
@@ -263,7 +264,7 @@ All in the **☰ menu**, saved automatically and included in backup:
 ## 🧹 Clear data & 🔑 Passwords
 
 Clearing data in DexBrowser **never logs you out by accident**. Open
-**☰ menu → 🧹 Clear data…** and pick a level — all three apply only to the
+**⚙️ settings menu → 🧹 Clear data…** and pick a level — all three apply only to the
 **active profile**; other profiles are never touched:
 
 - **🧹 Clear cache only** — frees space (cached pages/images).
@@ -295,13 +296,13 @@ history into one small JSON file, and import it back anytime — perfect after a
 phone reset or on a new phone.
 
 **Before reset / export:**
-1. Open the **☰ menu → 💾 Export settings**.
+1. Open the **⚙️ settings menu → 💾 Export settings**.
 2. Choose where to save `dexbrowser-backup.json` (Downloads, Drive, SD card…).
 3. Keep that file safe — send it to yourself on Telegram/email or copy it off the phone.
 
 **After reinstall / import:**
 1. Install DexBrowser again from the [APK link above](#-download-apk).
-2. Open the **☰ menu → 📥 Import settings** and pick your `dexbrowser-backup.json`.
+2. Open the **⚙️ settings menu → 📥 Import settings** and pick your `dexbrowser-backup.json`.
 3. Done — settings, proxy, bookmarks and history are restored and applied immediately.
 
 Note: the backup file contains your proxy username/password if you set one, so
@@ -342,7 +343,7 @@ block), 709612 (anti-tracking eye), 4301013 (location), 1946436 (homepage),
 126477 (export), 2989976 (import), 1358023 (share), 1380338 (feedback),
 484662 (clear data), 2976213 (tabs), 3524636 (settings), 2976215 (menu),
 3064197 (privacy lock). The same credit is shown in the app under
-**☰ menu → About**. Shortcut tiles keep each site's official favicon, and the
+**⚙️ settings menu → About**. Shortcut tiles keep each site's official favicon, and the
 app/launcher logo is Dexter's own channel picture — neither is from Flaticon.
 
 ## 📌 Note
