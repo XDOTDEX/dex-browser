@@ -17,6 +17,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - name: Restore signing key from secret
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          mkdir -p signing
+          printf '%s' "$KEYSTORE_B64" | base64 -d > signing/dexbrowser.p12
+          test -s signing/dexbrowser.p12
       - name: Build release APK
         env:
           KEYSTORE_PATH: signing/dexbrowser.p12
@@ -34,16 +41,14 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0
-          name: DexBrowser v2.0 — wallet bridge, camera, mic, back button & fullscreen video
+          tag_name: v2.1
+          name: DexBrowser v2.1 — security update
           body: |
-            - Extensions / Wallets: custom wallet bridge for Binance, MetaMask, Keeper (Tonkeeper), OKX, Bitget and Phantom -- one global bridge for every profile, default wallet remembered, dApp opens inside the wallet app via official deep link for smooth connect/sign/payment
-            - Camera & microphone: sites ask per origin (Allow/Deny), then Android permission, then live camera/mic works
-            - Phone back button: fullscreen, then website history, then close tab, then home; at the home page, first back shows the DexBrowser icon with "Double back to close DexBrowser", second back within 2 seconds exits
-            - Predictive back support (Android 13+)
-            - Fullscreen video: Telegram/web videos play in-app, true fullscreen with bars hidden; back exits fullscreen first
-            - window.open popups open as proper new tabs
-            - File/video upload, notification permission, settings gear, Binance UID donate
-            - No new permissions, no protected-media/DRM
-            - Stable signing: in-app updates install over the top (1.9 -> 2.0 in-app)
+            - Security update (full review applied)
+            - Wallet requests: native DexBrowser approval dialog first, showing the exact site origin, request and wallet -- Allow/Cancel, https sites only, rate-limited. Nothing auto-connects or auto-signs; connect/sign still needs your password and tap inside the wallet app
+            - WebView hardened: local file/content access off, SSL certificate errors always block the page, dangerous URL schemes (intent/file/javascript) blocked
+            - Proxy password now encrypted with Android Keystore and never included in settings backups
+            - Updates verified before install: package name + signing certificate + newer version must all match, otherwise rejected
+            - Android backup of app data disabled; signing key removed from the repository (CI secret only)
+            - Same stable signing: in-app update installs over the top (2.0 -> 2.1)
           files: out/DexBrowser.apk
