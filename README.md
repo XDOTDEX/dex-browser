@@ -75,6 +75,7 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - ★ **Bookmarks** — save and open your favourite sites
 - 🕘 **History** — last 200 pages, one tap to revisit, clear anytime
 - 🌸 **Premium pink theme** (default) — pink-to-lavender gradient, dark purple text, rounded glass cards, floating pill navigation, original default font (changeable in **☰ menu → Font**)
+- 🎨 **C-light premium buttons** — every button and dialog row (menu, profiles, clear data, donate, search engine, font, proxy, DNS, homepage, downloads, tabs, about, feedback, updates) is a rounded card cycling light green `#C8E6C9`, light indigo `#C5CAE9` and light pink `#F8BBD9`
 - 🌙 **Night mode** — dark purple-pink UI + forced dark web pages
 - 🖥 **Desktop mode** — switch between mobile and desktop site view
 - 💾 **Settings backup** — export/import all settings, bookmarks and history as one JSON file; restore everything after a phone reset
