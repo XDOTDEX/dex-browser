@@ -34,7 +34,14 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.6";
+    private static final String APP_VERSION = "v1.7";
+    // Frog-drive looping animation for the homepage logo area. Hosted
+    // externally (low-quality 240px, ~195 KB) and streamed/looped by the
+    // homepage <video> element, so it is NOT embedded in the APK and the
+    // app size stays small. The embedded logo image underneath is the
+    // offline / load-failure fallback.
+    private static final String FROG_VIDEO_URL =
+        "https://dexterbots.eu.cc/files/frog-drive.mp4";
     private static final String UPDATE_API =
         "https://api.github.com/repos/XDOTDEX/dex-browser/releases/latest";
     private static final String UPDATE_APK_URL =
@@ -139,6 +146,9 @@ public class MainActivity extends Activity {
     private final List<WebView> tabs = new ArrayList<>();
     private int current = 0;
     private FrameLayout container;
+    private LinearLayout topBar;
+    private boolean topBarShown = true;
+    private int topBarScrollAccum;
     private EditText urlBar;
     private ProgressBar progress;
     private TextView tabCount;
@@ -425,6 +435,9 @@ public class MainActivity extends Activity {
         }
 
         LinearLayout bar = new LinearLayout(this);
+        topBar = bar;
+        topBarShown = true;
+        topBarScrollAccum = 0;
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(8), dp(4), dp(8), dp(2));
@@ -480,6 +493,69 @@ public class MainActivity extends Activity {
         bottomWrap.addView(bottom, new FrameLayout.LayoutParams(-1, dp(60)));
         root.addView(bottomWrap);
         setContentView(root);
+    }
+
+    // Chrome-style top bar: scrolling down a page hides the URL/tab bar
+    // to give the page more room; scrolling up (or reaching the top)
+    // brings it back. Height is animated so the page does not jump.
+    private void setTopBarShown(boolean show, boolean animate) {
+        if (topBar == null) return;
+        if (show == topBarShown && animate) return;
+        topBarShown = show;
+        topBarScrollAccum = 0;
+        final int full = dp(46); // 40dp bar + 4dp top + 2dp bottom padding
+        ViewGroup.LayoutParams lp = topBar.getLayoutParams();
+        if (lp == null) lp = new LinearLayout.LayoutParams(-1, full);
+        if (!animate) {
+            lp.height = show ? full : 0;
+            topBar.setLayoutParams(lp);
+            topBar.setVisibility(show ? View.VISIBLE : View.GONE);
+            topBar.setAlpha(1f);
+            return;
+        }
+        final int from = topBar.getVisibility() == View.VISIBLE
+            ? Math.max(0, topBar.getHeight()) : 0;
+        final int to = show ? full : 0;
+        if (show) topBar.setVisibility(View.VISIBLE);
+        android.animation.ValueAnimator anim =
+            android.animation.ValueAnimator.ofInt(from, to);
+        anim.setDuration(180);
+        anim.addUpdateListener(a -> {
+            ViewGroup.LayoutParams p = topBar.getLayoutParams();
+            p.height = (Integer) a.getAnimatedValue();
+            topBar.setLayoutParams(p);
+            topBar.setAlpha(full == 0 ? 1f
+                : Math.max(0f, Math.min(1f, p.height / (float) full)));
+        });
+        anim.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator a) {
+                if (!topBarShown) topBar.setVisibility(View.GONE);
+                topBar.setAlpha(1f);
+            }
+        });
+        anim.start();
+    }
+
+    private void onWebScroll(WebView v, int scrollY, int oldScrollY) {
+        if (v == null || tabs.isEmpty() || v != web()) return;
+        if (urlBar != null && urlBar.hasFocus()) {
+            setTopBarShown(true, true);
+            return;
+        }
+        if (scrollY <= dp(8)) { // at/near the top: always show
+            setTopBarShown(true, true);
+            return;
+        }
+        int dy = scrollY - oldScrollY;
+        if (dy == 0) return;
+        // Accumulate so small jitter does not flicker the bar; a clear
+        // scroll in one direction (~24dp) toggles it, like Chrome.
+        if ((dy > 0 && topBarScrollAccum < 0)
+                || (dy < 0 && topBarScrollAccum > 0))
+            topBarScrollAccum = 0;
+        topBarScrollAccum += dy;
+        if (topBarScrollAccum > dp(24)) setTopBarShown(false, true);
+        else if (topBarScrollAccum < -dp(24)) setTopBarShown(true, true);
     }
 
     private Button toolBtn(String t, int pos, View.OnClickListener l) {
@@ -665,6 +741,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageStarted(WebView v, String u, Bitmap favicon) {
                 syncUrlBar(v, u);
+                if (!tabs.isEmpty() && v == web()) setTopBarShown(true, true);
             }
             @Override public void doUpdateVisitedHistory(WebView v, String u, boolean isReload) {
                 syncUrlBar(v, u);
@@ -694,6 +771,9 @@ public class MainActivity extends Activity {
             }
         });
         w.setDownloadListener((url, ua, cd, mime, len) -> download(url, mime));
+        // Chrome-style: hide top URL/tab bar on scroll down, show on up.
+        w.setOnScrollChangeListener((v, scrollX, scrollY, oldX, oldY) ->
+            onWebScroll(w, scrollY, oldY));
         w.setOnLongClickListener(v -> {
             WebView.HitTestResult r = w.getHitTestResult();
             if (r != null && r.getExtra() != null && (r.getType() == WebView.HitTestResult.SRC_ANCHOR_TYPE
@@ -937,9 +1017,13 @@ public class MainActivity extends Activity {
             .append("<style>*{box-sizing:border-box}body{").append(fontCss()).append("background:")
             .append(bg).append(";color:").append(fg)
             .append(";text-align:center;padding:28px 20px 90px;margin:0;min-height:100vh}")
-            .append(".logo{width:92px;height:92px;border-radius:26px;object-fit:cover;")
+            .append(".logoWrap{width:92px;height:92px;margin:0 auto;position:relative;")
+            .append("border-radius:26px;overflow:hidden;")
             .append("border:2px solid rgba(255,255,255,.85);")
             .append("box-shadow:0 14px 34px rgba(173,20,87,.28)}")
+            .append(".logo,.logoVid{position:absolute;inset:0;width:100%;height:100%;")
+            .append("object-fit:cover;display:block}")
+            .append(".logoVid{opacity:0;transition:opacity .45s ease}")
             .append("h1{font-size:38px;margin:10px 0 2px;letter-spacing:.5px}")
             .append(".sub{margin:0 0 14px;font-size:18px;font-weight:bold;min-height:24px;")
             .append("transition:opacity .45s ease,color .45s ease}")
@@ -975,8 +1059,23 @@ public class MainActivity extends Activity {
             .append("padding:8px 22px;font-size:14px;font-weight:bold;color:#3B174F;")
             .append("background:#C8E6C9}")
             .append("</style></head><body>")
+            // Frog-drive loop in the logo area: streamed from the hosted
+            // low-quality file (not in the APK), muted autoplay + loop,
+            // restarts after ~22s. Embedded logo underneath shows while
+            // loading and stays as the offline/error fallback.
+            .append("<div class=logoWrap>")
             .append("<img class=logo src='").append(LOGO_DATA_URI)
             .append("' alt='DexBrowser logo'>")
+            .append("<video class=logoVid autoplay muted loop playsinline ")
+            .append("preload=auto poster='").append(LOGO_DATA_URI).append("' ")
+            .append("oncanplay=\"this.style.opacity=1;this.play().catch(function(){})\" ")
+            .append("onerror=\"this.style.display='none'\">")
+            .append("<source src='").append(FROG_VIDEO_URL)
+            .append("' type='video/mp4'></video></div>")
+            .append("<script>document.addEventListener('visibilitychange',function(){")
+            .append("var v=document.querySelector('.logoVid');if(!v)return;")
+            .append("if(document.hidden)v.pause();")
+            .append("else v.play().catch(function(){});});</script>")
             .append("<h1>DexBrowser</h1><p class=sub id=tag style='color:#E91E63'>Built alone. Rising daily.</p>")
             .append("<script>var L=['Built alone. Rising daily.','No job. Just systems.',")
             .append("'Small start. Orbit dreams.','They doubted. I built.'],")
@@ -1081,6 +1180,7 @@ public class MainActivity extends Activity {
     }
 
     private void showCurrent() {
+        setTopBarShown(true, false);
         container.removeAllViews();
         container.addView(web(), new FrameLayout.LayoutParams(-1, -1));
         updateTabButton();
