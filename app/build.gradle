@@ -6,10 +6,11 @@ android {
         applicationId 'com.xdotdex.dexbrowser'
         minSdk 24
         targetSdk 34
-        versionCode 5
-        versionName '1.4'
+        versionCode 6
+        versionName '1.5'
     }
-    buildTypes { release { minifyEnabled true; shrinkResources true; signingConfig signingConfigs.debug } }
+    signingConfigs { release { storeFile file(System.getenv('KEYSTORE_PATH') ?: 'dexbrowser.p12'); storePassword System.getenv('KEYSTORE_PASSWORD'); keyAlias 'dexbrowser'; keyPassword System.getenv('KEYSTORE_PASSWORD'); storeType 'PKCS12' } }
+    buildTypes { release { minifyEnabled true; shrinkResources true; signingConfig signingConfigs.release } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies {
