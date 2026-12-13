@@ -87,7 +87,7 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 - 🏠 **Custom homepage** — set any website as your homepage (☰ menu → 🏠 Homepage); the ⌂ home button opens it, or reset to the DexBrowser shortcut home anytime
 - 📰 **News feed on home** — crypto headlines from **Google News** (search: cryptocurrency OR Bitcoin OR BNB OR Binance) as tappable cards below the shortcuts, each with its source and time (e.g. “2h ago”); tap a card to open the story. **ON by default**, toggle anytime in **☰ menu → News feed: ON/OFF**
 - ⭐ **Shortcuts with original icons** — Google, YouTube, Telegram, GitHub, X, Facebook, Binance, Wikipedia, each showing the site's **official favicon** (not a made-up icon); add your own shortcuts with the **＋ Add** tile and their official icon loads automatically
-- ⬇️ **Downloads** — files download via Android DownloadManager to your Downloads folder
+- ⬇️ **Downloads** — files download via Android DownloadManager to your Downloads folder; **☰ menu → Downloads** lists everything downloaded in DexBrowser with its status (Downloading % / Complete / Failed), date and size — tap a completed file to open it, tap a failed one to retry, or **Clear list** (files stay in your Downloads folder)
 - 👆 **Long-press links** — open in new tab, copy link, or download
 - 🔑 **Password saving per profile** — saved logins/passwords stay inside their own profile, isolated from other profiles
 - 🧹 **Clear data, safely** — clear cache or browsing data **without losing logins**; only the explicit "Clear everything incl. logins" option signs accounts out
