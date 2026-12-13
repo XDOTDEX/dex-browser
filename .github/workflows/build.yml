@@ -41,14 +41,11 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1
-          name: DexBrowser v2.1 — security update
+          tag_name: v2.2
+          name: DexBrowser v2.2 — address suggestions + Extensions icon
           body: |
-            - Security update (full review applied)
-            - Wallet requests: native DexBrowser approval dialog first, showing the exact site origin, request and wallet -- Allow/Cancel, https sites only, rate-limited. Nothing auto-connects or auto-signs; connect/sign still needs your password and tap inside the wallet app
-            - WebView hardened: local file/content access off, SSL certificate errors always block the page, dangerous URL schemes (intent/file/javascript) blocked
-            - Proxy password now encrypted with Android Keystore and never included in settings backups
-            - Updates verified before install: package name + signing certificate + newer version must all match, otherwise rejected
-            - Android backup of app data disabled; signing key removed from the repository tree
-            - Same stable signing: in-app update installs over the top (2.0 -> 2.1)
+            - Address-bar suggestions while typing (Chrome-style): search suggestion, bookmarks and history with favicons, tap to open, arrow to fill the address bar
+            - Top copy icon replaced with an Extensions icon opening Extensions / Wallets
+            - Homepage logo tap now opens the DexBrowser website instead of GitHub
+            - Includes the v2.1 security update; same stable signing, in-app update installs over the top (2.1 -> 2.2)
           files: out/DexBrowser.apk
