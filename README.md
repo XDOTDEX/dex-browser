@@ -3,6 +3,8 @@
 <img src="https://dexterbots.eu.cc/files/frog-icon.gif" width="160" alt="DexBrowser animated icon" />
 
 # 🌐 DexBrowser — Fast & Light ✨
+🇦🇺 **Free Australia server** &nbsp;·&nbsp; 🪶 **Only ~270 KB** &nbsp;·&nbsp; 🔒 **No tracking** &nbsp;·&nbsp; 👥 **Unlimited profiles**
+
 
 </div>
 
