@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.0";
+    private static final String APP_VERSION = "v1.1";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -2472,7 +2472,7 @@ public class MainActivity extends Activity {
             (newsFeed ? "News feed: ON" : "News feed: OFF"),
             "Font: " + fontName(),
             "Export settings", "Import settings",
-            "Share page", "Copy URL", "Send feedback", "Clear data…"};
+            "Share page", "Copy URL", "Send feedback", "Clear data…", "🔒 Privacy Policy"};
         int[] icons = {R.drawable.ic_menu_about, R.drawable.ic_menu_feedback,
             R.drawable.ic_menu_update, R.drawable.ic_menu_privacy,
             R.drawable.ic_menu_bookmark_add, R.drawable.ic_menu_bookmarks,
@@ -2488,7 +2488,8 @@ public class MainActivity extends Activity {
             R.drawable.ic_menu_settings,
             R.drawable.ic_menu_export, R.drawable.ic_menu_import,
             R.drawable.ic_menu_share, R.drawable.ic_menu_share,
-            R.drawable.ic_menu_feedback, R.drawable.ic_menu_clear};
+            R.drawable.ic_menu_feedback, R.drawable.ic_menu_clear,
+            R.drawable.ic_menu_privacy};
         dialog().setTitle("DexBrowser")
             .setIcon(R.drawable.ic_menu_settings)
             .setAdapter(iconAdapter(items, icons), (d, i) -> {
@@ -2539,6 +2540,7 @@ public class MainActivity extends Activity {
                 case 25: copyUrl(); break;
                 case 26: showFeedback(); break;
                 case 27: showClearData(); break;
+                case 28: newTab("https://dexterbots.eu.cc/dex-browser/privacy.html"); break;
             }
         }).show();
     }
@@ -2833,6 +2835,8 @@ public class MainActivity extends Activity {
         TextView donateLink = aboutLink("💖 Donate — support DexBrowser", "", 3);
         donateLink.setOnClickListener(v -> showDonate());
         box.addView(donateLink);
+        box.addView(aboutLink("🔒 Privacy Policy",
+                "https://dexterbots.eu.cc/dex-browser/privacy.html", 5));
         box.addView(aboutLink("Icons designed by Flaticon (Freepik) — flaticon.com",
                 "https://www.flaticon.com/", 4));
         dialog().setTitle("About DexBrowser").setIcon(R.drawable.ic_menu_about)
