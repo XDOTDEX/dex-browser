@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.1";
+    private static final String APP_VERSION = "v1.3";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -603,6 +603,9 @@ public class MainActivity extends Activity {
                 if (!suggestProgrammatic && urlBar.hasFocus()) updateSuggestions();
             }
         });
+        Button lockBtn = toolBtn("🔒", 2, v -> showSiteInfo());
+        lockBtn.setContentDescription("Site security and data");
+        bar.addView(lockBtn);
         bar.addView(urlBar, new LinearLayout.LayoutParams(0, dp(40), 1));
 
         bar.addView(toolBtn("⤴", 0, v -> sharePage()));
@@ -634,11 +637,9 @@ public class MainActivity extends Activity {
         bottom.setBackground(pillBg(night ? 0xE62A1238 : 0xE6FDEBF4,
             night ? 0x88F48FB1 : 0x88FFFFFF));
         if (Build.VERSION.SDK_INT >= 21) bottom.setElevation(dp(10));
-        bottom.addView(navBtn("◀", "Back", 0,
-            v -> { WebView w = web(); if (w.canGoBack()) w.goBack(); }), weight());
-        bottom.addView(navBtn("▶", "Forward", 1,
-            v -> { WebView w = web(); if (w.canGoForward()) w.goForward(); }), weight());
-        bottom.addView(navBtn("⌂", "Home", 2, v -> goHome()), weight());
+        Button homeBtn = navBtn("⌂", "Home", 2, v -> goHome());
+        homeBtn.setOnLongClickListener(v -> { showHomepageDialog(); return true; });
+        bottom.addView(homeBtn, weight());
         bottom.addView(navBtn("↻", "Reload", 3, v -> web().reload()), weight());
         bottom.addView(navBtn("＋", "New tab", 4, v -> newTab(HOME)), weight());
         bottomWrap.addView(bottom, new FrameLayout.LayoutParams(-1, dp(60)));
@@ -1524,6 +1525,41 @@ public class MainActivity extends Activity {
         if (!q.startsWith("http://") && !q.startsWith("https://")) q = "https://" + q;
         String host = Uri.parse(q).getHost();
         return host == null || host.isEmpty() ? "" : q;
+    }
+
+    // Chrome-style site security panel: tap 🔒 in the address bar.
+    private void showSiteInfo() {
+        String u = web().getUrl();
+        if (u == null || u.startsWith("dex://")) { toast("Open a website first"); return; }
+        Uri uri = Uri.parse(u);
+        String host = uri.getHost() == null ? u : uri.getHost();
+        boolean secure = "https".equalsIgnoreCase(uri.getScheme());
+        String origin = uri.getScheme() + "://" + host;
+        String[] options = {
+            (secure ? "🔒 Connection is secure (HTTPS)" : "⚠️ Not secure (HTTP)"),
+            "🧹 Clear cache for this site",
+            "🗑️ Clear site data (cookies & storage)",
+            "↻ Reload page"};
+        dialog().setTitle(host).setIcon(R.drawable.ic_menu_privacy)
+            .setAdapter(cLightAdapter(options), (d, i) -> {
+                if (i == 1) { web().clearCache(true); toast("🧹 Cache cleared for " + host); web().reload(); }
+                else if (i == 2) {
+                    android.webkit.WebStorage.getInstance().deleteOrigin(origin);
+                    android.webkit.CookieManager cm = activeCookieManager();
+                    String cookies = cm.getCookie(u);
+                    if (cookies != null) {
+                        for (String c : cookies.split(";")) {
+                            String name = c.split("=")[0].trim();
+                            cm.setCookie(u, name + "=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/");
+                        }
+                        cm.flush();
+                    }
+                    web().clearCache(true);
+                    toast("🗑️ Site data cleared for " + host);
+                    web().reload();
+                } else if (i == 3) web().reload();
+            })
+            .setNegativeButton("Close", null).show();
     }
 
     private void showHomepageDialog() {
