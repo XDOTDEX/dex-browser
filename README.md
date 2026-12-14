@@ -19,6 +19,8 @@
 🇦🇺 **Australia server available now** — free built-in Sydney proxy, one tap in the Proxy menu.
 Just the web — beautifully fast. 🚀
 
+▶️ **Play Store — coming soon!** Please send us your feedback — we will fix everything and publish DexBrowser on the Play Store soon! 💬
+
 </div>
 
 
@@ -376,4 +378,4 @@ app/launcher logo is Dexter's own channel picture — neither is from Flaticon.
 
 ## 📌 Note
 
-Open-source project by [@XDOTDEX](https://github.com/XDOTDEX), MIT licensed. Everyone is welcome to use it, fork it, and send pull requests. Not on the Play Store — get the APK from Releases above.
+Open-source project by [@XDOTDEX](https://github.com/XDOTDEX), MIT licensed. Everyone is welcome to use it, fork it, and send pull requests. Play Store coming soon — for now, get the APK from our website above.
