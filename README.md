@@ -3,7 +3,20 @@
 <img src="https://dexterbots.eu.cc/files/frog-icon.gif" width="160" alt="DexBrowser animated icon" />
 
 # 🌐 DexBrowser — Fast & Light ✨
-🇦🇺 **Free Australia server** &nbsp;·&nbsp; 🪶 **Only ~270 KB** &nbsp;·&nbsp; 🔒 **No tracking** &nbsp;·&nbsp; 👥 **Unlimited profiles**
+<img src="https://dexterbots.eu.cc/files/animated-text.svg" width="640" alt="Tiny · Light · Private · Unlimited Profiles" />
+
+![Android](https://img.shields.io/badge/Android-7.0%2B-brightgreen?style=for-the-badge&logo=android&logoColor=white)
+![APK](https://img.shields.io/badge/APK-only_~216_KB-38bdf8?style=for-the-badge)
+![License](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
+![Java](https://img.shields.io/badge/Built%20with-Java-orange?style=for-the-badge&logo=openjdk&logoColor=white)
+![Tracking](https://img.shields.io/badge/Tracking-none-34d399?style=for-the-badge)
+![Profiles](https://img.shields.io/badge/Profiles-unlimited-a78bfa?style=for-the-badge)
+![Release](https://img.shields.io/github/v/release/XDOTDEX/dex-browser?style=for-the-badge&color=f472b6)
+![Australia Server](https://img.shields.io/badge/%F0%9F%87%A6%F0%9F%87%BA_Australia_Server-available_now-22c55e?style=for-the-badge)
+
+**Browse at premium speed.** Unlimited Gmail profiles. No tracking. No bloat.
+🇦🇺 **Australia server available now** — free built-in Sydney proxy, one tap in the Proxy menu.
+Just the web — beautifully fast. 🚀
 
 
 </div>
