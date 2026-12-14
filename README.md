@@ -247,7 +247,7 @@ DexBrowser supports **all proxy types: HTTP, HTTPS, SOCKS4 and SOCKS5**.
 4. Optionally enter **username/password** if your proxy needs login.
 5. Tap **Apply** — the page reloads through the proxy. Untick and Apply to turn it off.
 
-🇦🇺 **Free Australia server** — tap **Australia server (DexBrowser)** in the Proxy dialog: our own server fills in automatically, then tap **Apply**. Off by default; you choose when to use it.
+🇦🇺 **Australia server available now** — DexBrowser now supports our own free Australia (Sydney) server — tap **Australia server (DexBrowser)** in the Proxy dialog: our own server fills in automatically, then tap **Apply**. Off by default; you choose when to use it.
 
 Your proxy setting is saved and applied automatically every time the app starts.
 Note: username/password is passed for HTTP/HTTPS proxies; some Android WebView
