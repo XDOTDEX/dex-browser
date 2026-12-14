@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.5";
+    private static final String APP_VERSION = "v1.6";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -260,6 +260,7 @@ public class MainActivity extends Activity {
     private boolean blockAdult, antiTrack = true, locationOn;
     private boolean newsFeed = true;  // homepage Google News cards, ON by default
     private DnsProxy dnsProxy;
+    private AuthProxy authProxy;
     private String dnsProxyUrl = "";
     private static final String[] TRACKER_HOSTS = {
         "google-analytics.com","googletagmanager.com","connect.facebook.net","facebook.net/tr",
@@ -2185,14 +2186,21 @@ public class MainActivity extends Activity {
             String type = prefs.getString("proxy_type", "http");
             String user = prefs.getString("proxy_user", "").trim();
             String pass = getProxyPassword();
-            String auth = "";
-            if (!user.isEmpty() && (type.equals("http") || type.equals("https"))) {
+            String rule;
+            if (!user.isEmpty() && type.equals("http")) {
+                // Auth in the rule crashes some WebViews: forward locally.
                 try {
-                    auth = URLEncoder.encode(user, "UTF-8") + ":"
-                            + URLEncoder.encode(pass, "UTF-8") + "@";
-                } catch (Exception ignored) {}
+                    if (authProxy != null) authProxy.stop();
+                    authProxy = new AuthProxy(host, port, user, pass);
+                    rule = "http://127.0.0.1:" + authProxy.start();
+                } catch (Exception e) {
+                    prefs.edit().putBoolean("proxy_enabled", false).apply();
+                    if (notify) toast("⚠️ Proxy failed to start — turned OFF");
+                    return;
+                }
+            } else {
+                rule = type + "://" + host + ":" + port;
             }
-            String rule = type + "://" + auth + host + ":" + port;
             ProxyConfig config;
             try {
                 config = new ProxyConfig.Builder().addProxyRule(rule).build();
