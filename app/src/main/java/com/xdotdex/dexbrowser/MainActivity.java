@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.4";
+    private static final String APP_VERSION = "v1.5";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -2193,7 +2193,16 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {}
             }
             String rule = type + "://" + auth + host + ":" + port;
-            ProxyConfig config = new ProxyConfig.Builder().addProxyRule(rule).build();
+            ProxyConfig config;
+            try {
+                config = new ProxyConfig.Builder().addProxyRule(rule).build();
+            } catch (Exception e) {
+                // Some WebView versions reject auth in the proxy rule and
+                // crash — never let a proxy setting brick the app.
+                prefs.edit().putBoolean("proxy_enabled", false).apply();
+                if (notify) toast("⚠️ Proxy not supported on this WebView — turned OFF");
+                return;
+            }
             ProxyController.getInstance().setProxyOverride(config, ui, () -> {
                 if (notify) {
                     toast("Proxy ON: " + type.toUpperCase() + " " + host + ":" + port
