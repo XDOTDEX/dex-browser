@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.6";
+    private static final String APP_VERSION = "v1.7";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -2174,6 +2174,14 @@ public class MainActivity extends Activity {
      * set, DNS is paused while the proxy is on and the user is told.
      */
     private void applyNetwork(boolean notify) {
+        try { applyNetworkInner(notify); }
+        catch (Throwable t) {
+            // A proxy/DNS setting must NEVER crash the app.
+            try { prefs.edit().putBoolean("proxy_enabled", false).apply(); } catch (Throwable ignored) {}
+            if (notify) toast("⚠️ Proxy error — turned OFF, app safe");
+        }
+    }
+    private void applyNetworkInner(boolean notify) {
         if (!proxySupported()) {
             if (notify) toast("Proxy/DNS not supported on this WebView");
             return;
@@ -2326,14 +2334,16 @@ public class MainActivity extends Activity {
         portIn.setSingleLine(true);
         portIn.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         int savedPort = prefs.getInt("proxy_port", 0);
-        if (savedPort > 0) portIn.setText(String.valueOf(savedPort));
+        boolean isAu = "3.26.75.16".equals(prefs.getString("proxy_host", ""));
+        if (savedPort > 0 && !isAu) portIn.setText(String.valueOf(savedPort));
+        if (isAu) portIn.setHint("Default");
         box.addView(portIn);
 
         EditText userIn = new EditText(this);
         styleInput(userIn);
         userIn.setHint("Username (optional)");
         userIn.setSingleLine(true);
-        userIn.setText(prefs.getString("proxy_user", ""));
+        if (!isAu) userIn.setText(prefs.getString("proxy_user", "")); else userIn.setHint("Default");
         box.addView(userIn);
 
         EditText passIn = new EditText(this);
@@ -2342,18 +2352,22 @@ public class MainActivity extends Activity {
         passIn.setSingleLine(true);
         passIn.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        passIn.setText(getProxyPassword());
+        if (!isAu) passIn.setText(getProxyPassword()); else passIn.setHint("Default");
         box.addView(passIn);
+        final boolean[] auPreset = {isAu};
+        if (isAu) { portIn.setVisibility(View.GONE); userIn.setVisibility(View.GONE); passIn.setVisibility(View.GONE); }
         Button auBtn = new Button(this);
         auBtn.setText("🇦🇺 Australia server (DexBrowser)");
         styleButton(auBtn, 2);
         auBtn.setOnClickListener(v -> {
             enable.setChecked(true);
             hostIn.setText("3.26.75.16");
-            portIn.setText("18080");
-            userIn.setText("dexbrowser");
-            passIn.setText("DexAU2026x9k");
-            toast("🇦🇺 Australia filled — tap Apply");
+            // Port/user/password stay hidden — defaults set inside.
+            portIn.setText(""); userIn.setText(""); passIn.setText("");
+            portIn.setHint("Default"); userIn.setHint("Default"); passIn.setHint("Default");
+            portIn.setVisibility(View.GONE); userIn.setVisibility(View.GONE); passIn.setVisibility(View.GONE);
+            auPreset[0] = true;
+            toast("🇦🇺 Australia server set — tap Apply");
         });
         box.addView(auBtn);
 
@@ -2370,6 +2384,16 @@ public class MainActivity extends Activity {
                 String host = hostIn.getText().toString().trim()
                         .replaceFirst("(?i)^https?://", "").replaceAll("/.*$", "");
                 String portText = portIn.getText().toString().trim();
+                if (auPreset[0]) {
+                    prefs.edit().putBoolean("proxy_enabled", enable.isChecked())
+                            .putString("proxy_type", "http")
+                            .putString("proxy_host", "3.26.75.16").putInt("proxy_port", 18080)
+                            .putString("proxy_user", "dexbrowser")
+                            .remove("proxy_pass")
+                            .putString("proxy_pass_enc", encryptProxyPassword("DexAU2026x9k")).apply();
+                    applyNetwork(true);
+                    return;
+                }
                 if (enable.isChecked()) {
                     int port;
                     try { port = Integer.parseInt(portText); }
