@@ -5,7 +5,6 @@
 # 🌐 DexBrowser — Fast & Light ✨
 
 <img src="https://dexterbots.eu.cc/files/animated-text.svg" width="640" alt="Tiny · Light · Private · Unlimited Profiles" />
-<img src="https://dexterbots.eu.cc/files/motto.svg" width="520" alt="Built alone. Rising daily. · No job. Just systems. · Small start. Orbit dreams. · They doubted. I built." />
 
 ![Android](https://img.shields.io/badge/Android-7.0%2B-brightgreen?style=for-the-badge&logo=android&logoColor=white)
 ![APK](https://img.shields.io/badge/APK-only_~216_KB-38bdf8?style=for-the-badge)
@@ -248,6 +247,8 @@ DexBrowser supports **all proxy types: HTTP, HTTPS, SOCKS4 and SOCKS5**.
 4. Optionally enter **username/password** if your proxy needs login.
 5. Tap **Apply** — the page reloads through the proxy. Untick and Apply to turn it off.
 
+🇦🇺 **Free Australia server** — tap **Australia server (DexBrowser)** in the Proxy dialog: our own server fills in automatically, then tap **Apply**. Off by default; you choose when to use it.
+
 Your proxy setting is saved and applied automatically every time the app starts.
 Note: username/password is passed for HTTP/HTTPS proxies; some Android WebView
 versions may ignore proxy authentication, in which case use a proxy without login
@@ -350,13 +351,6 @@ gradle assembleRelease
 - Package: `com.xdotdex.dexbrowser`
 - Min Android: 7.0 (API 24) · Target: Android 16 (API 36)
 - Language: Java, single-activity, one small AndroidX WebKit dependency (proxy support)
-
-
-## 🔒 Privacy Policy
-
-DexBrowser does not collect, sell, or share your personal data. No account, no ads, no analytics/tracking SDK. History, bookmarks, profiles and settings stay on your device. Full policy: https://dexterbots.eu.cc/dex-browser/privacy.html
-
-DexBrowser is not a wallet and never holds keys, seed phrases, or funds. No site can auto-connect a wallet; every signature/approval/payment is confirmed by the user inside their own wallet app. DexBrowser never asks for a seed phrase or wallet password.
 
 
 ## 🎨 Icon credits
