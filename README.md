@@ -4,7 +4,7 @@
 
 # 🌐 DexBrowser — Fast & Light ✨
 
-<</div>
+</div>
 
 
 ## 📸 Premium UI
