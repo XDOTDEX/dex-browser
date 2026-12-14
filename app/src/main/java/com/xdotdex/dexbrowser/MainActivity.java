@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.3";
+    private static final String APP_VERSION = "v1.4";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -2286,6 +2286,7 @@ public class MainActivity extends Activity {
         enable.setChecked(prefs.getBoolean("proxy_enabled", false));
         box.addView(enable);
 
+
         final String[] types = {"http", "https", "socks4", "socks5"};
         final String[] typeLabels = {"HTTP", "HTTPS", "SOCKS4", "SOCKS5"};
         Spinner typeIn = new Spinner(this);
@@ -2326,6 +2327,18 @@ public class MainActivity extends Activity {
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         passIn.setText(getProxyPassword());
         box.addView(passIn);
+        Button auBtn = new Button(this);
+        auBtn.setText("🇦🇺 Australia server (DexBrowser)");
+        styleButton(auBtn, 2);
+        auBtn.setOnClickListener(v -> {
+            enable.setChecked(true);
+            hostIn.setText("3.26.75.16");
+            portIn.setText("18080");
+            userIn.setText("dexbrowser");
+            passIn.setText("DexAU2026x9k");
+            toast("🇦🇺 Australia filled — tap Apply");
+        });
+        box.addView(auBtn);
 
         TextView note = new TextView(this);
         note.setText("Note: while proxy is ON, custom DNS is paused (proxy resolves names). All proxy types supported: HTTP, HTTPS, SOCKS4, SOCKS5. Username/password is passed for HTTP/HTTPS proxies; some WebView versions may ignore proxy authentication.");
