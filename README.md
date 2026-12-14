@@ -352,6 +352,13 @@ gradle assembleRelease
 - Language: Java, single-activity, one small AndroidX WebKit dependency (proxy support)
 
 
+## 🔒 Privacy Policy
+
+DexBrowser does not collect, sell, or share your personal data. No account, no ads, no analytics/tracking SDK. History, bookmarks, profiles and settings stay on your device. Full policy: https://dexterbots.eu.cc/dex-browser/privacy.html
+
+DexBrowser is not a wallet and never holds keys, seed phrases, or funds. No site can auto-connect a wallet; every signature/approval/payment is confirmed by the user inside their own wallet app. DexBrowser never asks for a seed phrase or wallet password.
+
+
 ## 🎨 Icon credits
 
 Menu/dialog icons are free icons from **[Flaticon](https://www.flaticon.com/)**
