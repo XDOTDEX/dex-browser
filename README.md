@@ -19,7 +19,7 @@
 🇦🇺 **Australia server available now** — free built-in Sydney proxy, one tap in the Proxy menu.
 Just the web — beautifully fast. 🚀
 
-▶️ **Play Store — coming soon!** Please send us your feedback — we will fix everything and publish DexBrowser on the Play Store soon! 💬
+▶️ **Play Store — coming soon!** Please send us your feedback — we will fix everything and publish DexBrowser on the Play Store soon! 💬 [Send feedback](https://dexterbots.eu.cc/dex-browser/) · [@DexBrowserFeedbackbot](https://t.me/DexBrowserFeedbackbot)
 
 </div>
 
