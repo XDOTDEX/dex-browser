@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.7";
+    private static final String APP_VERSION = "v1.8";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -98,6 +98,15 @@ public class MainActivity extends Activity {
     // message because a signature cannot return into this page -- the
     // user finishes inside the wallet browser. Read-only chain info is
     // answered locally (BNB Chain default).
+    // Make any site's video playable: native controls + inline playback,
+    // even when the site hides controls or blocks inline play.
+    private static final String VIDEO_JS =
+        "(function(){if(window.__dexVideo)return;window.__dexVideo=1;"
+        + "function fix(v){try{v.setAttribute('controls','');v.setAttribute('playsinline','');"
+        + "v.setAttribute('webkit-playsinline','');v.preload='metadata';}catch(e){}}"
+        + "function scan(){document.querySelectorAll('video').forEach(fix);}"
+        + "scan();new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});"
+        + "setInterval(scan,3000);})();";
     private static final String WALLET_SHIM_JS =
         "(function(){if(window.__dexWallet)return;window.__dexWallet=1;"
         + "var q=Promise.resolve();"
@@ -1086,7 +1095,7 @@ public class MainActivity extends Activity {
                 return null;
             }
             @Override public void onPageStarted(WebView v, String u, Bitmap favicon) {
-                if (u != null && u.startsWith("http")) v.evaluateJavascript(WALLET_SHIM_JS, null);
+                if (u != null && u.startsWith("http")) { v.evaluateJavascript(WALLET_SHIM_JS, null); v.evaluateJavascript(VIDEO_JS, null); }
                 syncUrlBar(v, u);
                 if (!tabs.isEmpty() && v == web()) setTopBarShown(true, true);
             }
