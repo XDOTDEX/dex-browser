@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.8";
+    private static final String APP_VERSION = "v1.9";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -1011,6 +1011,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(true);
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         // Security (v2.1): web content must never reach local files or
         // content providers. File upload still works through the system
@@ -1038,10 +1039,11 @@ public class MainActivity extends Activity {
         // fallback for older WebViews.
         try {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+                WebViewCompat.addDocumentStartJavaScript(w, VIDEO_JS, Collections.singleton("*"));
                 WebViewCompat.addDocumentStartJavaScript(w, WALLET_SHIM_JS,
                     Collections.singleton("*"));
         } catch (Exception ignored) {}
-        mobileUA = s.getUserAgentString();
+        mobileUA = s.getUserAgentString().replace("; wv", ""); // sites reject WebView UA as "no HTML5"
         applyUa(s);
         if (Build.VERSION.SDK_INT >= 29) s.setForceDark(night ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
         CookieManager cm = activeCookieManager();
