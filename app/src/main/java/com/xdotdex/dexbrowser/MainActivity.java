@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v1.9";
+    private static final String APP_VERSION = "v2.0.0";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -102,7 +102,8 @@ public class MainActivity extends Activity {
     // even when the site hides controls or blocks inline play.
     private static final String VIDEO_JS =
         "(function(){if(window.__dexVideo)return;window.__dexVideo=1;"
-        + "function fix(v){try{v.setAttribute('controls','');v.setAttribute('playsinline','');"
+        + "function fix(v){try{if(v.classList&&v.classList.contains('logoVid'))return;"
+        + "v.setAttribute('controls','');v.setAttribute('playsinline','');"
         + "v.setAttribute('webkit-playsinline','');v.preload='metadata';}catch(e){}}"
         + "function scan(){document.querySelectorAll('video').forEach(fix);}"
         + "scan();new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});"
@@ -1739,7 +1740,7 @@ public class MainActivity extends Activity {
             .append("box-shadow:0 14px 34px rgba(173,20,87,.28)}")
             .append(".logo,.logoVid{position:absolute;inset:0;width:100%;height:100%;")
             .append("object-fit:cover;display:block}")
-            .append(".logoVid{opacity:0;transition:opacity .45s ease}")
+            .append(".logoVid{opacity:0;transition:opacity .45s ease;pointer-events:none}")
             .append(".logoLink{display:block;width:92px;margin:0 auto;background:none;")
             .append("border:none;padding:0;box-shadow:none;border-radius:26px}")
             .append("h1{font-size:38px;margin:10px 0 2px;letter-spacing:.5px}")
