@@ -379,3 +379,12 @@ app/launcher logo is Dexter's own channel picture — neither is from Flaticon.
 ## 📌 Note
 
 Open-source project by [@XDOTDEX](https://github.com/XDOTDEX), MIT licensed. Everyone is welcome to use it, fork it, and send pull requests. Play Store coming soon — for now, get the APK from our website above.
+
+## 🔎 Keywords
+
+DexBrowser is a lightweight, fast Android web browser and privacy browser
+with a built-in ad blocker (no ads), anti-tracking protection, custom DNS,
+proxy support (HTTP, HTTPS, SOCKS4, SOCKS5), unlimited Gmail profiles and
+multi-account browsing, HTML5 fullscreen video, backup and restore, and a
+tiny APK size. An open-source alternative browser for Android — secure
+browsing, private browsing, and ad-free web browsing in one small app.
