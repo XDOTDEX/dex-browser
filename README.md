@@ -6,7 +6,7 @@
 <img src="https://dexterbots.eu.cc/files/animated-text.svg" width="640" alt="Tiny · Light · Private · Unlimited Profiles" />
 
 ![Android](https://img.shields.io/badge/Android-7.0%2B-brightgreen?style=for-the-badge&logo=android&logoColor=white)
-![APK](https://img.shields.io/badge/APK-only_~216_KB-38bdf8?style=for-the-badge)
+![APK](https://img.shields.io/badge/APK-only_~276_KB-38bdf8?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
 ![Java](https://img.shields.io/badge/Built%20with-Java-orange?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Tracking](https://img.shields.io/badge/Tracking-none-34d399?style=for-the-badge)
@@ -58,9 +58,9 @@ Just the web — beautifully fast. 🚀
 **👉 Open the website and tap the Download button there:**
 ### 🌍 https://dexterbots.eu.cc/dex-browser/
 
-🆕 **Latest version: v1.0** — one current release, always updated.
+🆕 **Latest version: v2.0.0** — one current release, always updated.
 
-🪶 **Only ~270 KB** — the APK is tiny, so it downloads in seconds.
+🪶 **Only ~276 KB** — the APK is tiny, so it downloads in seconds.
 
 Scroll down on the website to download the APK — that is the fastest way, no login needed, even after a phone reset.
 
@@ -74,13 +74,15 @@ Scroll down on the website to download the APK — that is the fastest way, no l
 > If you reset your phone, just open the [website](https://dexterbots.eu.cc/dex-browser/) (or this repo) and download the APK again from the button above, then import your settings backup.
 
 
-## 🆕 DexBrowser v1.0 — first public release
+## 🆕 DexBrowser v2.0.0 — current release
 
-- 🔎 **Address-bar suggestions (Chrome-style)** — while typing you get a search suggestion plus matching **bookmarks and history** with site favicons, titles and URLs; tap to open, or tap the **↖ arrow** to fill the address bar
-- 🧩 **Extensions icon in the top bar** — one tap opens **Extensions / Wallets** (replaces the old copy icon; Copy URL is still in the menu)
-- 🏠 **Homepage logo tap** now opens the **DexBrowser website**
-- 🔒 Includes the full **security update** below; same stable signing, installs over earlier test builds
-- 🧹 All earlier test builds/releases have been removed — **v1.0 is the one current version**; future updates continue from here (v1.1, v1.2…)
+- ⚡ **Fast, light & private** — only ~276 KB, unlimited isolated profiles with separate Gmail logins
+- 🛡️ **Ad-block, anti-tracking & custom DNS** — AdGuard, Cloudflare, Google or your own DNS
+- 🌐 **All proxy types + Australia server** — HTTP / HTTPS / SOCKS4 / SOCKS5, free built-in Sydney proxy
+- ▶️ **HTML5 video playback** — videos play in-app on any site, with true fullscreen
+- 👛 **Wallet connect** — manual tap only, no auto-connect; signing stays in your wallet app
+- 🔄 **In-app updates** — new versions download and install inside DexBrowser, same stable signing
+- 🧹 **One current version** — v2.0.0 is the latest release; future updates continue from here (v2.0.1…)
 
 ## 🔒 Security
 
