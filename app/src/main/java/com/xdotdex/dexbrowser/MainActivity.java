@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v2.0.0";
+    private static final String APP_VERSION = "v2.0.1";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -1060,20 +1060,24 @@ public class MainActivity extends Activity {
                     v.loadDataWithBaseURL(null, blockedPage(u), "text/html", "utf-8", null);
                     return true;
                 }
-                if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("dex://")
-                        || u.startsWith("about:") || u.startsWith("blob:") || u.startsWith("data:"))
+                if (u.startsWith("dex://") || u.startsWith("about:")
+                        || u.startsWith("blob:") || u.startsWith("data:"))
                     return false;
-                // Scheme allowlist (v2.1): only a few harmless external
-                // schemes may leave the browser, and only on a real user
-                // tap. intent://, file://, javascript: and every unknown
-                // scheme are blocked, so a page cannot fire arbitrary
-                // app intents or reach local files.
+                // App links (t.me, wa.me, wallet links...) tapped by the
+                // user open in their app first; if the app is missing
+                // the page loads here as before.
+                if ((u.startsWith("http://") || u.startsWith("https://"))) {
+                    if (r.hasGesture() && r.isForMainFrame()
+                            && openAppLink(r.getUrl())) return true;
+                    return false;
+                }
+                // External schemes leave the browser only on a real user
+                // tap. file:// and javascript: stay blocked so a page
+                // cannot reach local files or run script via navigation.
                 String scheme = r.getUrl().getScheme();
                 if (r.hasGesture() && scheme != null
-                        && (scheme.equals("tel") || scheme.equals("mailto")
-                            || scheme.equals("sms") || scheme.equals("geo"))) {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); }
-                    catch (Exception ignored) {}
+                        && !scheme.equals("file") && !scheme.equals("javascript")) {
+                    openExternalScheme(u, scheme);
                 }
                 return true;
             }
@@ -2651,6 +2655,78 @@ public class MainActivity extends Activity {
 
 
 
+
+    // ---------- External / app links ----------
+    // https app links must be sent to their app package explicitly:
+    // a plain ACTION_VIEW lets the default browser (Chrome) claim
+    // e.g. bkcode.vip / t.me and land on a download page instead.
+    private boolean tryView(Uri uri, String pkg) {
+        try {
+            Intent it = new Intent(Intent.ACTION_VIEW, uri);
+            if (pkg != null) it.setPackage(pkg);
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(it);
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    private boolean openAppLink(Uri uri) {
+        String host = uri.getHost();
+        if (host == null) return false;
+        host = host.toLowerCase(Locale.ROOT);
+        String[][] apps = {
+            {"t.me", "org.telegram.messenger"},
+            {"telegram.me", "org.telegram.messenger"},
+            {"telegram.dog", "org.telegram.messenger"},
+            {"wa.me", "com.whatsapp"},
+            {"api.whatsapp.com", "com.whatsapp"},
+            {"chat.whatsapp.com", "com.whatsapp"},
+            {"x.com", "com.twitter.android"},
+            {"twitter.com", "com.twitter.android"},
+            {"www.youtube.com", "com.google.android.youtube"},
+            {"youtube.com", "com.google.android.youtube"},
+            {"youtu.be", "com.google.android.youtube"},
+            {"www.instagram.com", "com.instagram.android"},
+            {"instagram.com", "com.instagram.android"},
+            {"www.facebook.com", "com.facebook.katana"},
+            {"facebook.com", "com.facebook.katana"},
+            {"bkcode.vip", "com.bitkeep.wallet"},
+            {"metamask.app.link", "io.metamask"},
+            {"phantom.app", "app.phantom"},
+            {"app.tonkeeper.com", "com.ton_keeper"},
+        };
+        for (String[] a : apps)
+            if (host.equals(a[0])) return tryView(uri, a[1]);
+        return false;
+    }
+
+    private void openExternalScheme(String u, String scheme) {
+        try {
+            if (scheme.equals("intent")) {
+                Intent it = Intent.parseUri(u, Intent.URI_INTENT_SCHEME);
+                it.addCategory(Intent.CATEGORY_BROWSABLE);
+                it.setComponent(null);
+                it.setSelector(null);
+                try { startActivity(it); return; }
+                catch (Exception e) {
+                    String fb = it.getStringExtra("browser_fallback_url");
+                    if (fb != null && (fb.startsWith("https://") || fb.startsWith("http://")))
+                        web().loadUrl(fb);
+                    return;
+                }
+            }
+            if (scheme.equals("tg")) {
+                if (tryView(Uri.parse(u), "org.telegram.messenger")) return;
+            }
+            if (scheme.equals("market")) {
+                if (tryView(Uri.parse(u), "com.android.vending")) return;
+            }
+            // tel, mailto, sms, geo, whatsapp, okx, metamask, tonkeeper,
+            // phantom, binance and any other app scheme: hand to Android.
+            tryView(Uri.parse(u), null);
+        } catch (Exception ignored) {}
+    }
+
     // ---------- Wallet bridge (Extensions / Wallets) ----------
     // One global bridge for all profiles. The chosen default wallet and
     // the last dApp URL persist in the shared "dex" prefs, so they are
@@ -2748,11 +2824,26 @@ public class MainActivity extends Activity {
         String name = WALLETS[i][1];
         String deep = walletDeepLink(i, url);
         if (deep != null) {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(deep)));
+            // Pin the intent to the wallet package: https deep links
+            // (bkcode.vip, metamask.app.link...) otherwise get claimed
+            // by Chrome and end on the wallet download page.
+            if (tryView(Uri.parse(deep), WALLETS[i][3])) {
                 toast("Opening in " + name + " \u2026");
                 return;
-            } catch (Exception ignored) {}
+            }
+            // Deep link refused but app installed: open the app itself
+            // with the dApp link copied, never the download page.
+            Intent launch = getPackageManager()
+                .getLaunchIntentForPackage(WALLETS[i][3]);
+            if (launch != null) {
+                try {
+                    ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                        .setPrimaryClip(ClipData.newPlainText("dapp", url));
+                } catch (Exception ignored) {}
+                startActivity(launch);
+                toast("dApp link copied -- paste it in " + name);
+                return;
+            }
             // OKX scheme failed (app missing): official download wrapper.
             if (WALLETS[i][0].equals("okx")) {
                 try {

@@ -12,6 +12,24 @@
     <!-- Cleartext is allowed ONLY so the browser can open plain-http
          websites the user visits. All DexBrowser-controlled endpoints
          (update check/download, feedback, news, frog video) are https. -->
+    <queries>
+        <package android:name="org.telegram.messenger"/>
+        <package android:name="com.whatsapp"/>
+        <package android:name="com.twitter.android"/>
+        <package android:name="com.google.android.youtube"/>
+        <package android:name="com.instagram.android"/>
+        <package android:name="com.facebook.katana"/>
+        <package android:name="com.binance.dev"/>
+        <package android:name="io.metamask"/>
+        <package android:name="com.ton_keeper"/>
+        <package android:name="com.okinc.okex.gp"/>
+        <package android:name="com.bitkeep.wallet"/>
+        <package android:name="app.phantom"/>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="tg"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="market"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="tel"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="mailto"/></intent>
+    </queries>
     <application android:label="DexBrowser" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/DexTheme"
         android:usesCleartextTraffic="true" android:allowBackup="false"
