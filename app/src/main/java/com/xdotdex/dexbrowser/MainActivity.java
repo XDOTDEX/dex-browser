@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v2.0.1";
+    private static final String APP_VERSION = "v2.0.2";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -2148,17 +2148,183 @@ public class MainActivity extends Activity {
             .setNegativeButton("Close", null).show();
     }
 
-    private void showTabs() {
-        String[] names = new String[tabs.size()];
-        for (int i = 0; i < tabs.size(); i++) {
-            String t = tabs.get(i).getTitle();
-            names[i] = (i == current ? "● " : "○ ") + (TextUtils.isEmpty(t) ? "Home" : t);
+    // Destroy one tab's WebView safely: detach from its parent first,
+    // stop any load, then destroy. Never throws into the UI.
+    private void destroyTab(WebView w) {
+        if (w == null) return;
+        try {
+            ViewGroup parent = (ViewGroup) w.getParent();
+            if (parent != null) parent.removeView(w);
+        } catch (Exception ignored) {}
+        try { w.stopLoading(); } catch (Exception ignored) {}
+        try { w.destroy(); } catch (Exception ignored) {}
+    }
+
+    // Close the tab at idx. Closing the current tab switches to the
+    // neighbouring tab; closing the last remaining tab leaves one
+    // fresh Home tab, so there is never a zero-tab state.
+    private void closeTabAt(int idx) {
+        if (idx < 0 || idx >= tabs.size()) return;
+        WebView w = tabs.remove(idx);
+        if (tabs.isEmpty()) {
+            destroyTab(w);
+            tabs.add(makeWebView());
+            current = 0;
+            showCurrent();
+            load(HOME);
+        } else {
+            if (idx < current) current--;
+            else if (idx == current)
+                current = Math.min(idx, tabs.size() - 1);
+            destroyTab(w);
+            showCurrent();
         }
-        dialog().setTitle("Tabs").setIcon(R.drawable.ic_menu_tabs).setAdapter(cLightAdapter(names), (d, i) -> { current = i; showCurrent(); })
-            .setPositiveButton("New tab", (d, i) -> newTab(HOME))
-            .setNeutralButton("Close current", (d, i) -> {
-                if (tabs.size() > 1) { tabs.remove(current).destroy(); current = Math.max(0, current - 1); showCurrent(); }
-            }).setNegativeButton("Cancel", null).show();
+        saveTabs();
+    }
+
+    // Close every tab and leave one fresh Home tab.
+    private void closeAllTabs() {
+        hideFullscreenView();
+        List<WebView> old = new ArrayList<>(tabs);
+        tabs.clear();
+        container.removeAllViews();
+        for (WebView w : old) destroyTab(w);
+        tabs.add(makeWebView());
+        current = 0;
+        showCurrent();
+        load(HOME);
+        saveTabs();
+    }
+
+    private void showTabs() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), dp(6), dp(12), dp(6));
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list);
+        box.addView(scroll, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            tabs.size() > 6 ? dp(360)
+                : ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setPadding(0, dp(8), 0, 0);
+        box.addView(buttons);
+
+        AlertDialog[] holder = new AlertDialog[1];
+
+        Button newTabBtn = new Button(this);
+        newTabBtn.setText("New tab");
+        styleButton(newTabBtn, 0);
+        newTabBtn.setOnClickListener(v -> {
+            if (holder[0] != null) holder[0].dismiss();
+            newTab(HOME);
+            saveTabs();
+        });
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        blp.rightMargin = dp(6);
+        buttons.addView(newTabBtn, blp);
+
+        Button closeAllBtn = new Button(this);
+        closeAllBtn.setText("Close all tabs");
+        styleButton(closeAllBtn, 1);
+        closeAllBtn.setOnClickListener(v -> {
+            if (tabs.size() <= 1) {
+                closeAllTabs();
+                if (holder[0] != null) holder[0].dismiss();
+                toast("All tabs closed");
+                return;
+            }
+            dialog().setTitle("Close all tabs?")
+                .setMessage("Close all " + tabs.size()
+                    + " tabs? One fresh Home tab will stay open.")
+                .setPositiveButton("Close all", (d, i) -> {
+                    closeAllTabs();
+                    if (holder[0] != null) holder[0].dismiss();
+                    toast("All tabs closed");
+                })
+                .setNegativeButton("Cancel", null).show();
+        });
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f);
+        blp2.rightMargin = dp(6);
+        buttons.addView(closeAllBtn, blp2);
+
+        Button cancelBtn = new Button(this);
+        cancelBtn.setText("Cancel");
+        styleButton(cancelBtn, 2);
+        cancelBtn.setOnClickListener(v -> {
+            if (holder[0] != null) holder[0].dismiss();
+        });
+        buttons.addView(cancelBtn, new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f));
+
+        holder[0] = dialog().setTitle("Tabs (" + tabs.size() + ")")
+            .setIcon(R.drawable.ic_menu_tabs)
+            .setView(box).create();
+        populateTabRows(list, holder);
+        holder[0].show();
+    }
+
+    // (Re)build the tab rows in place, so closing a tab with its ✕
+    // refreshes the list without closing the dialog.
+    private void populateTabRows(LinearLayout list, AlertDialog[] holder) {
+        list.removeAllViews();
+        if (holder[0] != null)
+            holder[0].setTitle("Tabs (" + tabs.size() + ")");
+        for (int i = 0; i < tabs.size(); i++) {
+            final int idx = i;
+            String t = tabs.get(i).getTitle();
+            String label = (i == current ? "● " : "○ ")
+                + (TextUtils.isEmpty(t) ? "Home" : t);
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(cLightBg(i, 18));
+            row.setPadding(dp(14), dp(6), dp(6), dp(6));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.topMargin = dp(4); rlp.bottomMargin = dp(4);
+            row.setLayoutParams(rlp);
+
+            TextView title = new TextView(this);
+            title.setText(label);
+            title.setTextSize(16);
+            title.setTextColor(0xFF3B174F);
+            title.setTypeface(appFont(i == current));
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setPadding(0, dp(10), dp(8), dp(10));
+            title.setOnClickListener(v -> {
+                current = idx;
+                showCurrent();
+                saveTabs();
+                if (holder[0] != null) holder[0].dismiss();
+            });
+            row.addView(title, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            Button close = new Button(this);
+            close.setText("✕");
+            close.setTextSize(17);
+            close.setContentDescription("Close tab " + label);
+            styleButton(close, i + 1);
+            close.setPadding(0, 0, 0, 0);
+            close.setOnClickListener(v -> {
+                closeTabAt(idx);
+                populateTabRows(list, holder);
+            });
+            row.addView(close, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+            list.addView(row);
+        }
     }
 
     private void findInPage() {
