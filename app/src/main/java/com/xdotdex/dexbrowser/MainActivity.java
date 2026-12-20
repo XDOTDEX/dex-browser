@@ -40,7 +40,9 @@ import androidx.webkit.ProfileStore;
 import androidx.webkit.ProxyConfig;
 import androidx.webkit.ProxyController;
 import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewFeature;
+import androidx.browser.customtabs.CustomTabsIntent;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -48,7 +50,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v2.0.2";
+    private static final String APP_VERSION = "v2.0.3";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -1032,6 +1034,16 @@ public class MainActivity extends Activity {
             w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
             w.setAutofillHints(View.AUTOFILL_HINT_USERNAME, View.AUTOFILL_HINT_PASSWORD);
         }
+        // Passkeys (WebAuthn) for websites: FOR_BROWSER asks Android to
+        // allow passkey calls for any site (browser mode). Android may
+        // still restrict this to privileged/approved browsers, so the
+        // menu also has a Custom Tab fallback. Guarded: older WebViews
+        // without the feature simply skip it, never crash.
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION))
+                WebSettingsCompat.setWebAuthenticationSupport(s,
+                    WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER);
+        } catch (Exception ignored) {}
         // Wallet bridge: native side of the provider shim. Global --
         // same bridge for every profile/tab.
         w.addJavascriptInterface(new WalletBridge(w), "DexWalletBridge");
@@ -2722,6 +2734,31 @@ public class MainActivity extends Activity {
             }).setNegativeButton("Close", null).show();
     }
 
+    // Passkey fallback: if a site's passkey is blocked inside WebView
+    // (Android restricts FOR_BROWSER to privileged browsers), open the
+    // current page in a Chrome Custom Tab where passkeys work. Note:
+    // Custom Tab uses Chrome's cookies/session, not the DexBrowser
+    // profile, so login there does not sign in inside DexBrowser.
+    private void openPasskeyCustomTab() {
+        String u = tabs.isEmpty() ? null : web().getUrl();
+        if (u == null || !(u.startsWith("http://") || u.startsWith("https://"))) {
+            toast("Open a website first, then use Passkey login");
+            return;
+        }
+        try {
+            new CustomTabsIntent.Builder().setShowTitle(true).build()
+                .launchUrl(this, Uri.parse(u));
+        } catch (Exception e) {
+            // No Custom Tab provider: plain VIEW chooser as last resort.
+            try {
+                Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(u));
+                startActivity(Intent.createChooser(it, "Open for passkey login"));
+            } catch (Exception ignored) {
+                toast("No browser found for passkey login");
+            }
+        }
+    }
+
     private void showMenu() {
         String[] items = {"About", "💖 Donate",
             "Check for updates (" + APP_VERSION + ")",
@@ -2744,7 +2781,8 @@ public class MainActivity extends Activity {
             (newsFeed ? "News feed: ON" : "News feed: OFF"),
             "Font: " + fontName(),
             "Export settings", "Import settings",
-            "Share page", "Copy URL", "Send feedback", "Clear data…", "🔒 Privacy Policy"};
+            "Share page", "Copy URL", "Send feedback", "Clear data…", "🔒 Privacy Policy",
+            "🔑 Passkey login (Custom Tab)"};
         int[] icons = {R.drawable.ic_menu_about, R.drawable.ic_menu_feedback,
             R.drawable.ic_menu_update, R.drawable.ic_menu_privacy,
             R.drawable.ic_menu_bookmark_add, R.drawable.ic_menu_bookmarks,
@@ -2761,7 +2799,7 @@ public class MainActivity extends Activity {
             R.drawable.ic_menu_export, R.drawable.ic_menu_import,
             R.drawable.ic_menu_share, R.drawable.ic_menu_share,
             R.drawable.ic_menu_feedback, R.drawable.ic_menu_clear,
-            R.drawable.ic_menu_privacy};
+            R.drawable.ic_menu_privacy, R.drawable.ic_menu_privacy};
         dialog().setTitle("DexBrowser")
             .setIcon(R.drawable.ic_menu_settings)
             .setAdapter(iconAdapter(items, icons), (d, i) -> {
@@ -2813,6 +2851,7 @@ public class MainActivity extends Activity {
                 case 26: showFeedback(); break;
                 case 27: showClearData(); break;
                 case 28: newTab("https://dexterbots.eu.cc/dex-browser/privacy.html"); break;
+                case 29: openPasskeyCustomTab(); break;
             }
         }).show();
     }
