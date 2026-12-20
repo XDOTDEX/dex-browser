@@ -2748,8 +2748,6 @@ public class MainActivity extends Activity {
             // Custom Tabs protocol without the browser library:
             // session extra marks it as a Custom Tab for Chrome.
             Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(u));
-            it.putExtra("android.support.customtabs.extra.SESSION",
-                (android.os.IBinder) null);
             it.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1);
             startActivity(it);
         } catch (Exception e) {
