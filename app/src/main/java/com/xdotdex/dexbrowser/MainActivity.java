@@ -42,7 +42,6 @@ import androidx.webkit.ProxyController;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewFeature;
-import androidx.browser.customtabs.CustomTabsIntent;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -2746,10 +2745,14 @@ public class MainActivity extends Activity {
             return;
         }
         try {
-            new CustomTabsIntent.Builder().setShowTitle(true).build()
-                .launchUrl(this, Uri.parse(u));
+            // Custom Tabs protocol without the browser library:
+            // session extra marks it as a Custom Tab for Chrome.
+            Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(u));
+            it.putExtra("android.support.customtabs.extra.SESSION",
+                (android.os.IBinder) null);
+            it.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1);
+            startActivity(it);
         } catch (Exception e) {
-            // No Custom Tab provider: plain VIEW chooser as last resort.
             try {
                 Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(u));
                 startActivity(Intent.createChooser(it, "Open for passkey login"));
