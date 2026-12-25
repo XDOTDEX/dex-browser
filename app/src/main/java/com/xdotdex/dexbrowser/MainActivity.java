@@ -14,6 +14,7 @@ import android.graphics.*;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.database.Cursor;
+import android.media.MediaScannerConnection;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
@@ -26,8 +27,8 @@ import android.widget.*;
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.lang.ref.WeakReference;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
@@ -160,8 +161,14 @@ public class MainActivity extends Activity {
     private static final Map<String, List<Bundle>> savedTabStates = new HashMap<>();
     private static final Map<String, Integer> savedTabCurrent = new HashMap<>();
     private String pendingDownloadUrl, pendingDownloadUa, pendingDownloadCd, pendingDownloadMime;
+    // Tab that started the download waiting on the storage permission,
+    // so a blob: download can still run in its own page afterwards.
+    private WeakReference<WebView> pendingDownloadSource;
     private String blobToken, blobName, blobMime;
     private long blobTokenAt;
+    // Tab the pending blob token was issued to; the bridge only accepts
+    // the token back from that same WebView.
+    private WeakReference<WebView> blobSource;
     private static final int BACKUP_VERSION = 1;
     // Channel/app logo (assets/logo.png resized to 160px WebP) for the
     // built-in homepage; embedded so it shows offline with no request.
@@ -347,6 +354,10 @@ public class MainActivity extends Activity {
     private final List<String[]> profiles = new ArrayList<>();
     private String activeProfileId;
     private boolean suppressSaveTabs;
+    // Set when a backup import switches profile and recreates: the live
+    // tabs belong to the old profile (already saved under its id), so
+    // onSaveInstanceState must not capture them under the new profile.
+    private boolean suppressCaptureTabStates;
     private BroadcastReceiver updateReceiver;
     private boolean updateReceiverRegistered;
     private boolean updatePolling;
@@ -398,7 +409,7 @@ public class MainActivity extends Activity {
         setIntent(new Intent());
     }
     @Override protected void onSaveInstanceState(Bundle out) {
-        captureTabStates();
+        if (!suppressCaptureTabStates) captureTabStates();
         super.onSaveInstanceState(out);
     }
     private void captureTabStates() {
@@ -1070,7 +1081,7 @@ public class MainActivity extends Activity {
         // Wallet bridge: native side of the provider shim. Global --
         // same bridge for every profile/tab.
         w.addJavascriptInterface(new WalletBridge(w), "DexWalletBridge");
-        w.addJavascriptInterface(new BlobBridge(), "DexBlobBridge");
+        w.addJavascriptInterface(new BlobBridge(w), "DexBlobBridge");
         // Inject the shim before page scripts where the WebView supports
         // document-start scripts; onPageStarted/Finished re-inject as a
         // fallback for older WebViews.
@@ -1143,7 +1154,7 @@ public class MainActivity extends Activity {
                 String url = v.getUrl();
                 WebView fresh = makeWebView();
                 tabs.set(idx, fresh);
-                try { v.destroy(); } catch (Exception ignored) {}
+                destroyTab(v);  // detach from parent before destroying
                 fresh.loadUrl(url == null ? HOME : url);
                 if (idx == current) showCurrent();
                 toast("Tab crashed \u2014 reloaded");
@@ -1374,11 +1385,17 @@ public class MainActivity extends Activity {
             String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_STORAGE) {
+            WebView source = pendingDownloadSource == null
+                    ? null : pendingDownloadSource.get();
+            boolean sourceGone = pendingDownloadSource != null && source == null;
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED
-                    && pendingDownloadUrl != null)
-                download(null, pendingDownloadUrl, pendingDownloadUa, pendingDownloadCd, pendingDownloadMime);
-            else toast("Download needs storage permission on this Android version");
+                    && pendingDownloadUrl != null) {
+                if (sourceGone) toast("Download failed");
+                else download(source, pendingDownloadUrl, pendingDownloadUa,
+                        pendingDownloadCd, pendingDownloadMime);
+            } else toast("Download needs storage permission on this Android version");
             pendingDownloadUrl = null;
+            pendingDownloadSource = null;
             return;
         }
         if (requestCode != REQ_MEDIA || pendingMediaRequest == null) return;
@@ -1987,11 +2004,29 @@ public class MainActivity extends Activity {
     }
 
     private class BlobBridge {
+        // The WebView this bridge belongs to. A blob token is only
+        // accepted back from the tab it was issued to, so another tab
+        // (or a frame in one) cannot spend it. Remaining limit: the
+        // token travels through page JavaScript, so a script in that
+        // same page that hooks DexBlobBridge.save could capture it;
+        // the one-time use and 120s expiry keep that window small.
+        private final WeakReference<WebView> owner;
+        BlobBridge(WebView owner) { this.owner = new WeakReference<>(owner); }
+
         @JavascriptInterface public void save(String token, String base64) {
             runOnUiThread(() -> {
+                WebView source = blobSource == null ? null : blobSource.get();
                 if (token == null || !token.equals(blobToken)
-                        || System.currentTimeMillis() - blobTokenAt > 120000) return;
+                        || System.currentTimeMillis() - blobTokenAt > 120000
+                        || source == null || owner.get() != source) return;
                 blobToken = null;
+                blobSource = null;
+                // Reject oversized payloads before decoding: 50 MB of
+                // bytes is ~67 MB of base64, so anything past ~70 MB of
+                // text can never pass the decoded-size limit below.
+                if (base64 == null || base64.length() > 70 * 1024 * 1024) {
+                    toast("Download too large"); return;
+                }
                 try {
                     byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
                     if (bytes.length > 50 * 1024 * 1024) { toast("Download too large"); return; }
@@ -2001,12 +2036,34 @@ public class MainActivity extends Activity {
         }
     }
     private String safeFileName(String name) {
-        if (name == null || name.trim().isEmpty()) name = "download";
-        return name.replaceAll("[\\\\/:*?\"<>|]", "_");
+        if (name == null) name = "";
+        name = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        if (name.isEmpty() || name.startsWith(".")) {
+            // No usable base name (empty, ".", "..", hidden file):
+            // fall back to "download", keeping a plain extension.
+            int dot = name.lastIndexOf('.');
+            String ext = dot >= 0 && dot < name.length() - 1
+                    && name.substring(dot + 1).matches("[A-Za-z0-9]+")
+                    ? name.substring(dot) : "";
+            name = "download" + ext;
+        }
+        return name;
+    }
+    // First free "name.ext" / "name (1).ext" / "name (2).ext" in dir,
+    // so an API 24-28 save never truncates an existing download.
+    private File uniqueDownloadFile(File dir, String name) {
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : "";
+        File file = new File(dir, name);
+        for (int i = 1; file.exists(); i++)
+            file = new File(dir, base + " (" + i + ")" + ext);
+        return file;
     }
     private void saveBytesToDownloads(byte[] bytes, String name, String mime) {
         name = safeFileName(name);
         try {
+            String location;
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
@@ -2017,17 +2074,63 @@ public class MainActivity extends Activity {
                 try (OutputStream out = getContentResolver().openOutputStream(uri)) {
                     out.write(bytes);
                 }
+                location = uri.toString();
+                // MediaStore may have renamed on a name clash; record
+                // the name it actually saved under.
+                try (Cursor c = getContentResolver().query(uri,
+                        new String[]{MediaStore.Downloads.DISPLAY_NAME},
+                        null, null, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        String saved = c.getString(0);
+                        if (!TextUtils.isEmpty(saved)) name = saved;
+                    }
+                } catch (Exception ignored) {}
             } else {
                 File dir = Environment.getExternalStoragePublicDirectory(
                         Environment.DIRECTORY_DOWNLOADS);
                 dir.mkdirs();
-                try (OutputStream out = new FileOutputStream(new File(dir, name))) {
+                File file = uniqueDownloadFile(dir, name);
+                name = file.getName();
+                try (OutputStream out = new FileOutputStream(file)) {
                     out.write(bytes);
                 }
+                location = file.getAbsolutePath();
+                // Index it so the downloads list can open it through
+                // MediaStore (a raw file:// Uri is blocked on API 24+).
+                MediaScannerConnection.scanFile(this,
+                        new String[]{location},
+                        TextUtils.isEmpty(mime) ? null : new String[]{mime}, null);
             }
-            recordDownload(-1, name, "", mime);
+            recordDownload(-1, name, "", mime, "Complete", location, bytes.length);
             toast("Downloaded " + name);
         } catch (Exception e) { toast("Download failed"); }
+    }
+    // Raw bytes of a non-base64 data: payload. Percent-decodes %XX to
+    // single bytes; '+' stays '+' (unlike form decoding), and any raw
+    // non-ASCII characters are taken as UTF-8.
+    private byte[] percentDecodeToBytes(String s) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(s.length());
+        for (int i = 0; i < s.length();) {
+            char c = s.charAt(i);
+            if (c == '%' && i + 2 < s.length()) {
+                int hi = Character.digit(s.charAt(i + 1), 16);
+                int lo = Character.digit(s.charAt(i + 2), 16);
+                if (hi >= 0 && lo >= 0) {
+                    out.write((hi << 4) | lo);
+                    i += 3;
+                    continue;
+                }
+            }
+            int cp = s.codePointAt(i);
+            if (cp < 128) out.write(cp);
+            else {
+                byte[] b = new String(Character.toChars(cp))
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                out.write(b, 0, b.length);
+            }
+            i += Character.charCount(cp);
+        }
+        return out.toByteArray();
     }
     private void download(WebView source, String url, String ua, String cd, String mime) {
         if (url == null) return;
@@ -2037,6 +2140,8 @@ public class MainActivity extends Activity {
                         != PackageManager.PERMISSION_GRANTED) {
             pendingDownloadUrl = url; pendingDownloadUa = ua;
             pendingDownloadCd = cd; pendingDownloadMime = mime;
+            pendingDownloadSource = source == null ? null
+                    : new WeakReference<>(source);
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
                     REQ_STORAGE);
             return;
@@ -2047,8 +2152,7 @@ public class MainActivity extends Activity {
                 String meta = url.substring(0, comma);
                 byte[] bytes = meta.contains(";base64")
                         ? Base64.decode(url.substring(comma + 1), Base64.DEFAULT)
-                        : URLDecoder.decode(url.substring(comma + 1), "UTF-8")
-                                .getBytes("UTF-8");
+                        : percentDecodeToBytes(url.substring(comma + 1));
                 saveBytesToDownloads(bytes, name, mime);
             } catch (Exception e) { toast("Download failed"); }
             return;
@@ -2057,6 +2161,7 @@ public class MainActivity extends Activity {
             if (source == null) { toast("Download failed"); return; }
             blobToken = java.util.UUID.randomUUID().toString();
             blobTokenAt = System.currentTimeMillis();
+            blobSource = new WeakReference<>(source);
             blobName = name; blobMime = mime;
             String js = "fetch(" + JSONObject.quote(url) + ").then(r=>r.blob())"
                 + ".then(b=>{if(b.size>52428800)throw 0;return b.arrayBuffer();})"
@@ -2096,6 +2201,15 @@ public class MainActivity extends Activity {
     }
 
     private void recordDownload(long id, String name, String url, String mime) {
+        recordDownload(id, name, url, mime, "Downloading", "", -1);
+    }
+
+    // Blob/data downloads have no DownloadManager id (-1); they are
+    // already saved when recorded, so they carry status "Complete"
+    // and the saved location (MediaStore Uri on API 29+, file path
+    // on API 24-28) for the downloads list to open.
+    private void recordDownload(long id, String name, String url, String mime,
+            String status, String location, long size) {
         try {
             JSONObject o = new JSONObject();
             o.put("id", id);
@@ -2103,7 +2217,9 @@ public class MainActivity extends Activity {
             o.put("url", url == null ? "" : url);
             o.put("mime", mime == null ? "" : mime);
             o.put("date", System.currentTimeMillis());
-            o.put("status", "Downloading");
+            o.put("status", status);
+            if (!TextUtils.isEmpty(location)) o.put("location", location);
+            if (size >= 0) o.put("size", size);
             JSONArray old = readDownloads();
             JSONArray out = new JSONArray();
             out.put(o);
@@ -2159,10 +2275,18 @@ public class MainActivity extends Activity {
             entries.add(o);
             String status = o.optString("status", "Unknown");
             long total = o.optLong("size", -1);
+            long downloadId = o.optLong("id", -1);
+            if (downloadId < 0) {
+                // Blob/data download: saved before it was recorded, so
+                // it is complete. Older records were stored as
+                // "Downloading" (later shown "Unknown") with no
+                // location; normalise them the same way.
+                if (!"Failed".equals(status)) status = "Complete";
+            }
             Cursor c = null;
             try {
-                c = dm.query(new DownloadManager.Query()
-                    .setFilterById(o.optLong("id", -1)));
+                if (downloadId >= 0) c = dm.query(new DownloadManager.Query()
+                    .setFilterById(downloadId));
                 if (c != null && c.moveToFirst()) {
                     int st = c.getInt(c.getColumnIndexOrThrow(
                         DownloadManager.COLUMN_STATUS));
@@ -2229,16 +2353,52 @@ public class MainActivity extends Activity {
             } else toast("Download failed");
             return;
         }
+        // Blob/data records (no DownloadManager id) were saved before
+        // being recorded; older ones may still say "Downloading".
+        if (id < 0 && !"Failed".equals(status)) status = "Complete";
         if (!"Complete".equals(status)) {
             toast(status.isEmpty() ? "Download not finished yet"
                 : status + " \u2014 not finished yet");
             return;
         }
+        String location = o.optString("location", "");
+        if (!location.isEmpty()) {
+            // Blob/data download: open the saved location (MediaStore
+            // Uri on API 29+, file path on API 24-28), not a
+            // DownloadManager id it never had.
+            if (location.startsWith("content://"))
+                launchDownloadView(Uri.parse(location), o);
+            else openDownloadPath(location, o);
+            return;
+        }
+        if (id >= 0) {
+            try {
+                DownloadManager dm =
+                    (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                Uri uri = dm.getUriForDownloadedFile(id);
+                if (uri == null) { toast("File not found"); return; }
+                launchDownloadView(uri, o);
+            } catch (Exception e) {
+                toast("Could not open file");
+            }
+            return;
+        }
+        // Legacy blob/data record with no stored location: find the
+        // file by name in Downloads.
+        if (Build.VERSION.SDK_INT >= 29) {
+            Uri uri = legacyDownloadUri(o.optString("name", "download"));
+            if (uri == null) toast("File not found");
+            else launchDownloadView(uri, o);
+        } else {
+            File dir = Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS);
+            openDownloadPath(new File(dir,
+                    o.optString("name", "download")).getAbsolutePath(), o);
+        }
+    }
+
+    private void launchDownloadView(Uri uri, JSONObject o) {
         try {
-            DownloadManager dm =
-                (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-            Uri uri = dm.getUriForDownloadedFile(id);
-            if (uri == null) { toast("File not found"); return; }
             String mime = o.optString("mime", "");
             if (TextUtils.isEmpty(mime)) mime = "*/*";
             Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -2252,6 +2412,49 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             toast("Could not open file");
         }
+    }
+
+    // Open a saved file path (API 24-28) through MediaStore; a raw
+    // file:// Uri would be blocked. Scans first if not indexed yet.
+    private void openDownloadPath(String path, JSONObject o) {
+        Uri uri = mediaStoreUriForPath(path);
+        if (uri != null) { launchDownloadView(uri, o); return; }
+        if (!new File(path).exists()) { toast("File not found"); return; }
+        String mime = o.optString("mime", "");
+        MediaScannerConnection.scanFile(this, new String[]{path},
+                TextUtils.isEmpty(mime) ? null : new String[]{mime},
+                (p, scanned) -> runOnUiThread(() -> {
+                    if (scanned != null) launchDownloadView(scanned, o);
+                    else toast("Could not open file");
+                }));
+    }
+
+    private Uri mediaStoreUriForPath(String path) {
+        Uri files = MediaStore.Files.getContentUri("external");
+        try (Cursor c = getContentResolver().query(files,
+                new String[]{MediaStore.MediaColumns._ID},
+                MediaStore.MediaColumns.DATA + "=?",
+                new String[]{path}, null)) {
+            if (c != null && c.moveToFirst())
+                return ContentUris.withAppendedId(files, c.getLong(0));
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    // Newest Downloads entry with this display name (API 29+), for
+    // legacy blob/data records saved without a location.
+    private Uri legacyDownloadUri(String name) {
+        try (Cursor c = getContentResolver().query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.Downloads._ID},
+                MediaStore.Downloads.DISPLAY_NAME + "=?",
+                new String[]{name},
+                MediaStore.Downloads.DATE_ADDED + " DESC")) {
+            if (c != null && c.moveToFirst())
+                return ContentUris.withAppendedId(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0));
+        } catch (Exception ignored) {}
+        return null;
     }
 
     private void toast(String m) { Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); }
@@ -4483,6 +4686,7 @@ public class MainActivity extends Activity {
         ed.commit();
 
         int profileCount = -1;
+        boolean profileChanged = false;
         JSONArray profArr = root.optJSONArray("profiles");
         if (profArr != null) {
             List<String[]> imported = new ArrayList<>();
@@ -4499,7 +4703,17 @@ public class MainActivity extends Activity {
                 profiles.clear(); profiles.addAll(imported);
                 ensureDefaultProfile();
                 String wantActive = root.optString("activeProfileId", "");
-                activeProfileId = profileExists(wantActive) ? wantActive : profiles.get(0)[0];
+                String newProfileId = profileExists(wantActive)
+                        ? wantActive : profiles.get(0)[0];
+                profileChanged = !newProfileId.equals(activeProfileId);
+                if (profileChanged) {
+                    // Live tabs belong to the old profile: save them
+                    // under its id before switching (as switchProfile
+                    // does), never capture them under the new profile.
+                    saveTabs();
+                    captureTabStates();
+                }
+                activeProfileId = newProfileId;
                 saveProfiles();
                 profileCount = profiles.size();
             }
@@ -4529,8 +4743,19 @@ public class MainActivity extends Activity {
                 + (bookmarkCount >= 0 ? ", " + bookmarkCount + " bookmarks" : "")
                 + (historyCount >= 0 ? ", " + historyCount + " history" : "");
         toast(msg);
-        if (night != oldNight || !fontName().equals(oldFont)) { suppressSaveTabs = true; recreate(); }  // rebuild UI colours/font
-        else { captureTabStates(); rebuildTabs(); }  // tabs must use the (possibly new) active profile
+        if (night != oldNight || !fontName().equals(oldFont)) {
+            // Rebuild UI colours/font. On a profile change the old
+            // tabs were already saved under the old id above, so
+            // onSaveInstanceState must not capture them under the new
+            // profile; the new profile loads its own saved tabs.
+            suppressSaveTabs = true;
+            if (profileChanged) suppressCaptureTabStates = true;
+            recreate();
+        } else if (profileChanged) {
+            rebuildTabs();  // new profile loads its own saved tabs
+        } else {
+            captureTabStates(); rebuildTabs();  // same profile: keep live tabs
+        }
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
