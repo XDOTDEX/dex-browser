@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v2.0.3";
+    private static final String APP_VERSION = "v2.0.4";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -1388,6 +1388,13 @@ public class MainActivity extends Activity {
             WebView source = pendingDownloadSource == null
                     ? null : pendingDownloadSource.get();
             boolean sourceGone = pendingDownloadSource != null && source == null;
+            // Source tab closed while the dialog was open: its WebView
+            // may be destroyed but not yet collected, so a blob retry
+            // on it can crash. Only retry if it is still an open tab.
+            if (!sourceGone && source != null && pendingDownloadUrl != null
+                    && pendingDownloadUrl.startsWith("blob:")
+                    && !tabs.contains(source))
+                sourceGone = true;
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED
                     && pendingDownloadUrl != null) {
                 if (sourceGone) toast("Download failed");
@@ -4533,6 +4540,8 @@ public class MainActivity extends Activity {
         String label = profiles.get(index)[1];
         if (id.equals(activeProfileId)) switchProfile(Profile.DEFAULT_PROFILE_NAME);
         profiles.remove(index);
+        savedTabStates.remove(id);
+        savedTabCurrent.remove(id);
         prefs.edit().remove("tabs_" + id).remove("tab_current_" + id).apply();
         saveProfiles();
         boolean deleted = false;
@@ -4714,6 +4723,10 @@ public class MainActivity extends Activity {
                     captureTabStates();
                 }
                 activeProfileId = newProfileId;
+                // Imported tabs win: drop this profile's stale
+                // in-memory tab states from earlier in the session.
+                savedTabStates.remove(newProfileId);
+                savedTabCurrent.remove(newProfileId);
                 saveProfiles();
                 profileCount = profiles.size();
             }
