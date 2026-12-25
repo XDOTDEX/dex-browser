@@ -17,6 +17,7 @@ import android.database.Cursor;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.*;
@@ -155,6 +156,12 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIFICATIONS = 1003;
     private static final int REQ_FILE_CHOOSER = 1004;
     private static final int REQ_MEDIA = 1005;
+    private static final int REQ_STORAGE = 1006;
+    private static final Map<String, List<Bundle>> savedTabStates = new HashMap<>();
+    private static final Map<String, Integer> savedTabCurrent = new HashMap<>();
+    private String pendingDownloadUrl, pendingDownloadUa, pendingDownloadCd, pendingDownloadMime;
+    private String blobToken, blobName, blobMime;
+    private long blobTokenAt;
     private static final int BACKUP_VERSION = 1;
     // Channel/app logo (assets/logo.png resized to 160px WebP) for the
     // built-in homepage; embedded so it shows offline with no request.
@@ -376,14 +383,31 @@ public class MainActivity extends Activity {
         applyNetwork(false);
         buildUi();
         restoreTabs();
-        if (getIntent() != null && getIntent().getData() != null)
+        if (b == null && getIntent() != null && getIntent().getData() != null)
             newTab(getIntent().getDataString());
+        setIntent(new Intent());
         registerUpdateReceiver();
         registerPredictiveBack();
         requestNotificationPermission();
         checkForUpdates(false);
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null && intent.getData() != null) newTab(intent.getDataString());
+        setIntent(new Intent());
+    }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        captureTabStates();
+        super.onSaveInstanceState(out);
+    }
+    private void captureTabStates() {
+        if (tabs.isEmpty() || activeProfileId == null) return;
+        List<Bundle> states = new ArrayList<>();
+        for (WebView w : tabs) { Bundle b = new Bundle(); w.saveState(b); states.add(b); }
+        savedTabStates.put(activeProfileId, states);
+        savedTabCurrent.put(activeProfileId, current);
+    }
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
     // Premium pink theme (default/light): pink -> lavender gradient,
@@ -1046,6 +1070,7 @@ public class MainActivity extends Activity {
         // Wallet bridge: native side of the provider shim. Global --
         // same bridge for every profile/tab.
         w.addJavascriptInterface(new WalletBridge(w), "DexWalletBridge");
+        w.addJavascriptInterface(new BlobBridge(), "DexBlobBridge");
         // Inject the shim before page scripts where the WebView supports
         // document-start scripts; onPageStarted/Finished re-inject as a
         // fallback for older WebViews.
@@ -1112,6 +1137,18 @@ public class MainActivity extends Activity {
                     return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
                 return null;
             }
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+                int idx = tabs.indexOf(v);
+                if (idx < 0) return true;
+                String url = v.getUrl();
+                WebView fresh = makeWebView();
+                tabs.set(idx, fresh);
+                try { v.destroy(); } catch (Exception ignored) {}
+                fresh.loadUrl(url == null ? HOME : url);
+                if (idx == current) showCurrent();
+                toast("Tab crashed \u2014 reloaded");
+                return true;
+            }
             @Override public void onPageStarted(WebView v, String u, Bitmap favicon) {
                 if (u != null && u.startsWith("http")) { v.evaluateJavascript(WALLET_SHIM_JS, null); v.evaluateJavascript(VIDEO_JS, null); }
                 syncUrlBar(v, u);
@@ -1176,7 +1213,7 @@ public class MainActivity extends Activity {
                 hideFullscreenView();
             }
         });
-        w.setDownloadListener((url, ua, cd, mime, len) -> download(url, mime));
+        w.setDownloadListener((url, ua, cd, mime, len) -> download(w, url, ua, cd, mime));
         // Chrome-style: hide top URL/tab bar on scroll down, show on up.
         w.setOnScrollChangeListener((v, scrollX, scrollY, oldX, oldY) ->
             onWebScroll(w, scrollY, oldY));
@@ -1190,7 +1227,7 @@ public class MainActivity extends Activity {
                         if (i == 0) newTab(link);
                         else if (i == 1) ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
                                 .setPrimaryClip(ClipData.newPlainText("link", link));
-                        else download(link, null);
+                        else download(w, link, w.getSettings().getUserAgentString(), null, null);
                     }).show();
                 return true;
             }
@@ -1336,6 +1373,14 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode,
             String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_STORAGE) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                    && pendingDownloadUrl != null)
+                download(null, pendingDownloadUrl, pendingDownloadUa, pendingDownloadCd, pendingDownloadMime);
+            else toast("Download needs storage permission on this Android version");
+            pendingDownloadUrl = null;
+            return;
+        }
         if (requestCode != REQ_MEDIA || pendingMediaRequest == null) return;
         PermissionRequest request = pendingMediaRequest;
         pendingMediaRequest = null;
@@ -1941,11 +1986,94 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void download(String url, String mime) {
+    private class BlobBridge {
+        @JavascriptInterface public void save(String token, String base64) {
+            runOnUiThread(() -> {
+                if (token == null || !token.equals(blobToken)
+                        || System.currentTimeMillis() - blobTokenAt > 120000) return;
+                blobToken = null;
+                try {
+                    byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                    if (bytes.length > 50 * 1024 * 1024) { toast("Download too large"); return; }
+                    saveBytesToDownloads(bytes, blobName, blobMime);
+                } catch (Exception e) { toast("Download failed"); }
+            });
+        }
+    }
+    private String safeFileName(String name) {
+        if (name == null || name.trim().isEmpty()) name = "download";
+        return name.replaceAll("[\\\\/:*?\"<>|]", "_");
+    }
+    private void saveBytesToDownloads(byte[] bytes, String name, String mime) {
+        name = safeFileName(name);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues cv = new ContentValues();
+                cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                if (!TextUtils.isEmpty(mime)) cv.put(MediaStore.Downloads.MIME_TYPE, mime);
+                Uri uri = getContentResolver().insert(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (uri == null) throw new IOException("no uri");
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    out.write(bytes);
+                }
+            } else {
+                File dir = Environment.getExternalStoragePublicDirectory(
+                        Environment.DIRECTORY_DOWNLOADS);
+                dir.mkdirs();
+                try (OutputStream out = new FileOutputStream(new File(dir, name))) {
+                    out.write(bytes);
+                }
+            }
+            recordDownload(-1, name, "", mime);
+            toast("Downloaded " + name);
+        } catch (Exception e) { toast("Download failed"); }
+    }
+    private void download(WebView source, String url, String ua, String cd, String mime) {
+        if (url == null) return;
+        String name = safeFileName(URLUtil.guessFileName(url, cd, mime));
+        if (Build.VERSION.SDK_INT <= 28
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        != PackageManager.PERMISSION_GRANTED) {
+            pendingDownloadUrl = url; pendingDownloadUa = ua;
+            pendingDownloadCd = cd; pendingDownloadMime = mime;
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                    REQ_STORAGE);
+            return;
+        }
+        if (url.startsWith("data:")) {
+            try {
+                int comma = url.indexOf(',');
+                String meta = url.substring(0, comma);
+                byte[] bytes = meta.contains(";base64")
+                        ? Base64.decode(url.substring(comma + 1), Base64.DEFAULT)
+                        : URLDecoder.decode(url.substring(comma + 1), "UTF-8")
+                                .getBytes("UTF-8");
+                saveBytesToDownloads(bytes, name, mime);
+            } catch (Exception e) { toast("Download failed"); }
+            return;
+        }
+        if (url.startsWith("blob:")) {
+            if (source == null) { toast("Download failed"); return; }
+            blobToken = java.util.UUID.randomUUID().toString();
+            blobTokenAt = System.currentTimeMillis();
+            blobName = name; blobMime = mime;
+            String js = "fetch(" + JSONObject.quote(url) + ").then(r=>r.blob())"
+                + ".then(b=>{if(b.size>52428800)throw 0;return b.arrayBuffer();})"
+                + ".then(buf=>{var u=new Uint8Array(buf),s='';"
+                + "for(var i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));"
+                + "DexBlobBridge.save(" + JSONObject.quote(blobToken) + ",btoa(s));})"
+                + ".catch(()=>{});";
+            source.evaluateJavascript(js, null);
+            toast("Downloading " + name);
+            return;
+        }
         try {
             DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
             r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            String name = URLUtil.guessFileName(url, null, mime);
+            String cookie = activeCookieManager().getCookie(url);
+            if (!TextUtils.isEmpty(cookie)) r.addRequestHeader("Cookie", cookie);
+            if (!TextUtils.isEmpty(ua)) r.addRequestHeader("User-Agent", ua);
             r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
             r.setTitle(name);
             if (!TextUtils.isEmpty(mime)) r.setMimeType(mime);
@@ -2097,7 +2225,7 @@ public class MainActivity extends Activity {
             String url = o.optString("url", "");
             if (!url.isEmpty()) {
                 toast("Retrying download\u2026");
-                download(url, o.optString("mime", ""));
+                download(null, url, null, null, o.optString("mime", ""));
             } else toast("Download failed");
             return;
         }
@@ -4068,6 +4196,18 @@ public class MainActivity extends Activity {
     }
 
     private void restoreTabs() {
+        List<Bundle> states = savedTabStates.remove(activeProfileId);
+        if (states != null && !states.isEmpty()) {
+            for (Bundle state : states) {
+                WebView w = makeWebView();
+                tabs.add(w);
+                if (w.restoreState(state) == null) w.loadUrl(HOME);
+            }
+            Integer cur = savedTabCurrent.remove(activeProfileId);
+            current = Math.min(Math.max(0, cur == null ? 0 : cur), tabs.size() - 1);
+            showCurrent();
+            return;
+        }
         String raw = prefs.getString("tabs_" + activeProfileId, "");
         List<String> urls = new ArrayList<>();
         if (!raw.isEmpty()) for (String u : raw.split("\n"))
@@ -4099,6 +4239,7 @@ public class MainActivity extends Activity {
             return;
         }
         saveTabs();
+        captureTabStates();
         activeProfileId = id;
         saveProfiles();
         rebuildTabs();
@@ -4389,7 +4530,7 @@ public class MainActivity extends Activity {
                 + (historyCount >= 0 ? ", " + historyCount + " history" : "");
         toast(msg);
         if (night != oldNight || !fontName().equals(oldFont)) { suppressSaveTabs = true; recreate(); }  // rebuild UI colours/font
-        else rebuildTabs();  // tabs must use the (possibly new) active profile
+        else { captureTabStates(); rebuildTabs(); }  // tabs must use the (possibly new) active profile
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
