@@ -7,6 +7,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
 import android.view.ViewGroup;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -134,7 +136,29 @@ public class TransferActivity extends Activity {
             }
         });
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        // targetSdk 36 forces edge-to-edge: without insets padding the
+        // header (Back / Close) slides under the status bar and gets
+        // cut off (owner screenshot 1 Jan 2027). Pad the root by the
+        // system bars so the whole header stays visible.
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top, bottom, left, right;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(
+                    WindowInsets.Type.statusBars()
+                    | WindowInsets.Type.navigationBars());
+                top = bars.top; bottom = bars.bottom;
+                left = bars.left; right = bars.right;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+                left = insets.getSystemWindowInsetLeft();
+                right = insets.getSystemWindowInsetRight();
+            }
+            v.setPadding(left, top, right, bottom);
+            return insets;
+        });
         setContentView(root);
+        root.requestApplyInsets();
 
         // Background-safe: foreground service + notification while open.
         Intent svc = new Intent(this, TransferService.class);
