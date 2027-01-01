@@ -53,8 +53,46 @@ public class TransferActivity extends Activity {
         back.setOnClickListener(v -> moveTaskToBack(false));
         header.addView(back);
 
+        // CSS-style animated icon: float + glow pulse (scale/alpha
+        // only, layout never moves). Respects reduced-motion.
+        TextView icon = new TextView(this);
+        icon.setText("⇅");
+        icon.setTextColor(0xFF7DF9FF);
+        icon.setTextSize(26);
+        icon.setPadding(dp(6), 0, dp(2), 0);
+        header.addView(icon);
+        boolean reducedMotion = android.provider.Settings.Global.getFloat(
+            getContentResolver(),
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f;
+        if (!reducedMotion) {
+            android.animation.ObjectAnimator floatY =
+                android.animation.ObjectAnimator.ofFloat(icon, "translationY", -dp(3), dp(3));
+            floatY.setDuration(900);
+            floatY.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            floatY.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            floatY.start();
+            android.animation.ObjectAnimator glow =
+                android.animation.ObjectAnimator.ofFloat(icon, "alpha", 0.55f, 1f);
+            glow.setDuration(700);
+            glow.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            glow.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            glow.start();
+            android.animation.ObjectAnimator pop =
+                android.animation.ObjectAnimator.ofFloat(icon, "scaleX", 1f, 1.25f);
+            pop.setDuration(700);
+            pop.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            pop.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            pop.start();
+            android.animation.ObjectAnimator popY =
+                android.animation.ObjectAnimator.ofFloat(icon, "scaleY", 1f, 1.25f);
+            popY.setDuration(700);
+            popY.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            popY.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            popY.start();
+        }
+
         TextView title = new TextView(this);
-        title.setText("⇅  File Transfer");
+        title.setText("File Transfer");
         title.setTextColor(Color.WHITE);
         title.setTextSize(18);
         title.setGravity(Gravity.CENTER);

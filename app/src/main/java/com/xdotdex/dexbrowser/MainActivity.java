@@ -709,17 +709,36 @@ public class MainActivity extends Activity {
         // scale only, so layout and neighbours never move.
         android.animation.ObjectAnimator pulse =
             android.animation.ObjectAnimator.ofFloat(
-                transferBtn, "scaleX", 1f, 1.05f);
+                transferBtn, "scaleX", 1f, 1.14f);
         pulse.setDuration(900);
         pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
         pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
         android.animation.ObjectAnimator pulseY =
             android.animation.ObjectAnimator.ofFloat(
-                transferBtn, "scaleY", 1f, 1.05f);
+                transferBtn, "scaleY", 1f, 1.14f);
         pulseY.setDuration(900);
         pulseY.setRepeatMode(android.animation.ValueAnimator.REVERSE);
         pulseY.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        pulse.start(); pulseY.start();
+        boolean reducedMotion = android.provider.Settings.Global.getFloat(
+            getContentResolver(),
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f;
+        if (!reducedMotion) {
+            pulse.start(); pulseY.start();
+            android.animation.ObjectAnimator glow =
+                android.animation.ObjectAnimator.ofFloat(
+                    transferBtn, "alpha", 0.75f, 1f);
+            glow.setDuration(700);
+            glow.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            glow.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            glow.start();
+            android.animation.ObjectAnimator floatY =
+                android.animation.ObjectAnimator.ofFloat(
+                    transferBtn, "translationY", -dp(2), dp(2));
+            floatY.setDuration(900);
+            floatY.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            floatY.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            floatY.start();
+        }
         bottom.addView(navBtn("＋", "New tab", 4, v -> newTab(HOME)), weight());
         bottomWrap.addView(bottom, new FrameLayout.LayoutParams(-1, dp(60)));
         root.addView(bottomWrap);
