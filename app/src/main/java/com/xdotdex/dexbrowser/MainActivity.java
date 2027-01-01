@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v2.0.5";
+    private static final String APP_VERSION = "v2.0.6";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -61,6 +61,12 @@ public class MainActivity extends Activity {
         "https://dexterbots.eu.cc/files/frog-drive.mp4";
     private static final String UPDATE_API =
         "https://api.github.com/repos/XDOTDEX/dex-browser/releases/latest";
+    // Non-API fallback: github.com redirects /releases/latest to the tag
+    // page. The unauthenticated API is rate-limited per IP (60/hour), which
+    // shared/CGNAT mobile IPs exhaust easily -- that made manual checks
+    // fail with "no connection" while the network was fine.
+    private static final String UPDATE_LATEST_PAGE =
+        "https://github.com/XDOTDEX/dex-browser/releases/latest";
     private static final String UPDATE_APK_URL =
         "https://dexterbots.eu.cc/files/DexBrowser.apk";
     // Google News crypto-founder search RSS for the homepage news feed
@@ -400,12 +406,18 @@ public class MainActivity extends Activity {
         registerUpdateReceiver();
         registerPredictiveBack();
         requestNotificationPermission();
-        checkForUpdates(false);
+        if (getIntent() != null
+                && getIntent().getBooleanExtra("open_update", false))
+            checkForUpdates(true);
+        else
+            checkForUpdates(false);
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (intent != null && intent.getData() != null) newTab(intent.getDataString());
+        if (intent != null && intent.getBooleanExtra("open_update", false))
+            checkForUpdates(true);
         setIntent(new Intent());
     }
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -3719,21 +3731,63 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void notifyUpdateAvailable(String tag) {
+        if (tag.equals(prefs.getString("notified_update_tag", ""))) return;
+        prefs.edit().putString("notified_update_tag", tag).apply();
+        try {
+            NotificationManager nm = (NotificationManager)
+                getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = new NotificationChannel(
+                    "dex_updates", "DexBrowser updates",
+                    NotificationManager.IMPORTANCE_DEFAULT);
+                ch.setDescription("New DexBrowser versions");
+                nm.createNotificationChannel(ch);
+            }
+            Intent open = new Intent(this, MainActivity.class);
+            open.putExtra("open_update", true);
+            open.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            int piFlags = PendingIntent.FLAG_UPDATE_CURRENT
+                | (Build.VERSION.SDK_INT >= 23
+                    ? PendingIntent.FLAG_IMMUTABLE : 0);
+            PendingIntent pi = PendingIntent.getActivity(this, 2006, open, piFlags);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, "dex_updates")
+                : new Notification.Builder(this);
+            b.setSmallIcon(R.drawable.ic_menu_update)
+                .setContentTitle("DexBrowser " + tag + " available")
+                .setContentText("Tap to download the update inside DexBrowser")
+                .setContentIntent(pi)
+                .setAutoCancel(true);
+            nm.notify(2006, b.build());
+        } catch (Exception ignored) {}
+    }
+
     private void checkForUpdates(boolean manual) {
         if (manual) requestNotificationPermission();
         long now = System.currentTimeMillis();
-        if (!manual && now - prefs.getLong("last_update_check", 0) < 24L * 60 * 60 * 1000)
-            return;
-        prefs.edit().putLong("last_update_check", now).apply();
-        if (manual) toast("🔄 Checking for updates…");
+        if (!manual) {
+            // Auto: at most one successful check per 6h; a failed attempt
+            // only pauses auto retries for 30min (it used to stamp the
+            // 24h gate before the request, so one failure hid updates
+            // for a whole day).
+            if (now - prefs.getLong("last_update_check", 0)
+                    < 6L * 60 * 60 * 1000) return;
+            if (now - prefs.getLong("last_update_attempt", 0)
+                    < 30L * 60 * 1000) return;
+            prefs.edit().putLong("last_update_attempt", now).apply();
+        }
+        if (manual) toast("\uD83D\uDD04 Checking for updates\u2026");
         new Thread(() -> {
             String latest = null;
             String releaseBody = "";
             String releaseName = "";
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(UPDATE_API).openConnection();
-                c.setConnectTimeout(8000);
-                c.setReadTimeout(8000);
+                c.setConnectTimeout(12000);
+                c.setReadTimeout(12000);
                 c.setRequestProperty("Accept", "application/vnd.github+json");
                 c.setRequestProperty("User-Agent", "DexBrowser/" + APP_VERSION);
                 if (c.getResponseCode() == 200) {
@@ -3750,41 +3804,68 @@ public class MainActivity extends Activity {
                 }
                 c.disconnect();
             } catch (Exception ignored) {}
+            if (latest == null || latest.isEmpty()) {
+                // API failed/rate-limited: read the tag from the redirect
+                // of the public releases page (no API quota involved).
+                try {
+                    HttpURLConnection c = (HttpURLConnection)
+                        new URL(UPDATE_LATEST_PAGE).openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(12000);
+                    c.setReadTimeout(12000);
+                    c.setRequestProperty("User-Agent",
+                        "DexBrowser/" + APP_VERSION);
+                    int code = c.getResponseCode();
+                    String loc = c.getHeaderField("Location");
+                    c.disconnect();
+                    if ((code == 301 || code == 302) && loc != null) {
+                        int i = loc.indexOf("/releases/tag/");
+                        if (i >= 0) latest = loc.substring(
+                            i + "/releases/tag/".length()).trim();
+                    }
+                } catch (Exception ignored) {}
+            }
             final String tag = latest;
             final String notes = cleanChangelog(releaseBody);
             final String relName = releaseName;
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 if (tag == null || tag.isEmpty()) {
-                    if (manual) toast("🔄 Could not check for updates (no connection?)");
-                } else if (isNewerVersion(tag, APP_VERSION)) {
-                    TextView msg = new TextView(this);
-                    msg.setText("DexBrowser " + tag + " is available.\n"
-                        + "You are on " + APP_VERSION + ".\n\n"
-                        + "✨ What's new / Fixed"
-                        + (relName.isEmpty() ? "" : " — " + relName) + "\n\n"
-                        + (notes.isEmpty()
-                            ? "Bug fixes and improvements."
-                            : notes)
-                        + "\n\nTap Download — the APK downloads inside "
-                        + "DexBrowser (no website), then the installer "
-                        + "opens. Your profiles, logins and settings "
-                        + "stay as they are.");
-                    msg.setTextSize(15);
-                    msg.setTextColor(themeFg());
-                    msg.setTypeface(appFont(false));
-                    int pad = dp(20);
-                    msg.setPadding(pad, dp(8), pad, dp(4));
-                    ScrollView scroll = new ScrollView(this);
-                    scroll.addView(msg);
-                    dialog()
-                        .setTitle("🔄 Update available")
-                        .setView(scroll)
-                        .setPositiveButton("⬇️ Download", (d, i) -> downloadUpdate(tag))
-                        .setNegativeButton("Later", null)
-                        .show();
-                } else if (manual) {
-                    toast("✅ DexBrowser is up to date (" + APP_VERSION + ")");
+                    if (manual) toast("\uD83D\uDD04 Could not check for updates -- try again in a bit");
+                } else {
+                    prefs.edit().putLong("last_update_check",
+                        System.currentTimeMillis()).apply();
+                    if (isNewerVersion(tag, APP_VERSION)) {
+                        notifyUpdateAvailable(tag);
+                        if (!manual) return;
+                        TextView msg = new TextView(this);
+                        msg.setText("DexBrowser " + tag + " is available.\n"
+                            + "You are on " + APP_VERSION + ".\n\n"
+                            + "\u2728 What's new / Fixed"
+                            + (relName.isEmpty() ? "" : " \u2014 " + relName) + "\n\n"
+                            + (notes.isEmpty()
+                                ? "Bug fixes and improvements."
+                                : notes)
+                            + "\n\nTap Download \u2014 the APK downloads inside "
+                            + "DexBrowser (no website), then the installer "
+                            + "opens. Your profiles, logins and settings "
+                            + "stay as they are.");
+                        msg.setTextSize(15);
+                        msg.setTextColor(themeFg());
+                        msg.setTypeface(appFont(false));
+                        int pad = dp(20);
+                        msg.setPadding(pad, dp(8), pad, dp(4));
+                        ScrollView scroll = new ScrollView(this);
+                        scroll.addView(msg);
+                        dialog()
+                            .setTitle("\uD83D\uDD04 Update available")
+                            .setView(scroll)
+                            .setPositiveButton("\u2B07\uFE0F Download", (d, i) -> downloadUpdate(tag))
+                            .setNegativeButton("Later", null)
+                            .show();
+                    } else if (manual) {
+                        toast("\u2705 DexBrowser is up to date (" + APP_VERSION + ")");
+                    }
                 }
             });
         }).start();
@@ -4085,6 +4166,7 @@ public class MainActivity extends Activity {
             else if (st != null)
                 pollUpdateProgress(id);
         }
+        checkForUpdates(false);
     }
 
     // Release notes are Markdown on GitHub; strip the markup so the
