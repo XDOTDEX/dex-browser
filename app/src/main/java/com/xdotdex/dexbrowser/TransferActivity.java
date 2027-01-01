@@ -45,13 +45,16 @@ public class TransferActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(8), dp(8), dp(8), dp(8));
+        header.setPadding(dp(8), dp(14), dp(8), dp(14));
+        header.setMinimumHeight(dp(72));
         header.setBackgroundColor(0xFF141B3D);
 
         Button back = new Button(this);
         back.setText("‹ Back");
         back.setTextColor(Color.WHITE);
         back.setBackgroundColor(Color.TRANSPARENT);
+        back.setMinHeight(dp(56));
+        back.setPadding(dp(16), dp(14), dp(16), dp(14));
         back.setOnClickListener(v -> moveTaskToBack(false));
         header.addView(back);
 
@@ -104,6 +107,8 @@ public class TransferActivity extends Activity {
         close.setText("Close");
         close.setTextColor(0xFFFF8A80);
         close.setBackgroundColor(Color.TRANSPARENT);
+        close.setMinHeight(dp(56));
+        close.setPadding(dp(16), dp(14), dp(16), dp(14));
         close.setOnClickListener(v -> {
             Intent stop = new Intent(this, TransferService.class);
             stop.setAction(TransferService.ACTION_STOP);
@@ -120,6 +125,8 @@ public class TransferActivity extends Activity {
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        // So the other device sees "Phone · Android · DexBrowser".
+        s.setUserAgentString(s.getUserAgentString() + " DexBrowser/2.0.8");
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView w,
@@ -154,7 +161,7 @@ public class TransferActivity extends Activity {
                 left = insets.getSystemWindowInsetLeft();
                 right = insets.getSystemWindowInsetRight();
             }
-            v.setPadding(left, top, right, bottom);
+            v.setPadding(left, top + dp(6), right, bottom);
             return insets;
         });
         setContentView(root);
