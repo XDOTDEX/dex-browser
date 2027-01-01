@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v2.0.4";
+    private static final String APP_VERSION = "v2.0.5";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -688,6 +688,26 @@ public class MainActivity extends Activity {
         homeBtn.setOnLongClickListener(v -> { showHomepageDialog(); return true; });
         bottom.addView(homeBtn, weight());
         bottom.addView(navBtn("↻", "Reload", 3, v -> web().reload()), weight());
+        Button transferBtn = navBtn("\u21C5", "Transfer", 5,
+            v -> openTransfer());
+        transferBtn.setContentDescription(
+            "File Transfer. Opens Dexter Drop Transfer.");
+        bottom.addView(transferBtn, weight());
+        // CSS-style gentle pulse so the new button catches the eye;
+        // scale only, so layout and neighbours never move.
+        android.animation.ObjectAnimator pulse =
+            android.animation.ObjectAnimator.ofFloat(
+                transferBtn, "scaleX", 1f, 1.05f);
+        pulse.setDuration(900);
+        pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        android.animation.ObjectAnimator pulseY =
+            android.animation.ObjectAnimator.ofFloat(
+                transferBtn, "scaleY", 1f, 1.05f);
+        pulseY.setDuration(900);
+        pulseY.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        pulseY.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        pulse.start(); pulseY.start();
         bottom.addView(navBtn("＋", "New tab", 4, v -> newTab(HOME)), weight());
         bottomWrap.addView(bottom, new FrameLayout.LayoutParams(-1, dp(60)));
         root.addView(bottomWrap);
@@ -1974,6 +1994,21 @@ public class MainActivity extends Activity {
         sb.append("</body></html>");
         return new WebResourceResponse("text/html", "utf-8",
                 new ByteArrayInputStream(sb.toString().getBytes()));
+    }
+
+    // File Transfer: reuse the existing transfer tab if one is open
+    // (no reload, so a running transfer keeps going in background),
+    // otherwise open it in a fresh tab.
+    private void openTransfer() {
+        String url = "https://dexterbots.eu.cc/transfer/";
+        for (int i = 0; i < tabs.size(); i++) {
+            String u = tabs.get(i).getUrl();
+            if (u != null && u.startsWith(url)) {
+                if (i != current) { current = i; showCurrent(); }
+                return;
+            }
+        }
+        newTab(url);
     }
 
     private void newTab(String url) {
