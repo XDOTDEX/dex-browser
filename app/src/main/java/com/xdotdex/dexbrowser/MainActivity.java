@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v2.0.8";
+    private static final String APP_VERSION = "v2.0.9";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -494,7 +494,50 @@ public class MainActivity extends Activity {
     private GradientDrawable cLightBg(int pos, int radiusDp) {
         return cardBg(cLight(pos), 0x99FFFFFF, radiusDp);
     }
+    // CSS-style icon animation for EVERY icon/button in the app
+    // (owner order 1 Jan 2027: not only Transfer, all of them):
+    // gentle pulse + glow + float, staggered by position so they do
+    // not move in sync. Transform/alpha only, so layout and
+    // neighbours never move. Respects reduced-motion
+    // (ANIMATOR_DURATION_SCALE == 0). Tag guard stops recycled list
+    // rows / re-styled buttons stacking duplicate animators.
+    private void animateIcon(View v, int pos, float scale) {
+        if (v == null || "dex-anim".equals(v.getTag())) return;
+        v.setTag("dex-anim");
+        boolean reducedMotion = android.provider.Settings.Global.getFloat(
+            getContentResolver(),
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f;
+        if (reducedMotion) return;
+        long delay = (Math.abs(pos) % 8) * 140L;
+        long dur = 1050L + (Math.abs(pos) % 4) * 160L;
+        String[] props = {"scaleX", "scaleY"};
+        for (String prop : props) {
+            android.animation.ObjectAnimator a =
+                android.animation.ObjectAnimator.ofFloat(v, prop, 1f, scale);
+            a.setDuration(dur);
+            a.setStartDelay(delay);
+            a.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            a.start();
+        }
+        android.animation.ObjectAnimator glow =
+            android.animation.ObjectAnimator.ofFloat(v, "alpha", 0.78f, 1f);
+        glow.setDuration(dur - 250);
+        glow.setStartDelay(delay);
+        glow.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        glow.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        glow.start();
+        android.animation.ObjectAnimator floatY =
+            android.animation.ObjectAnimator.ofFloat(
+                v, "translationY", -dp(2), dp(2));
+        floatY.setDuration(dur);
+        floatY.setStartDelay(delay);
+        floatY.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        floatY.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        floatY.start();
+    }
     private void styleRow(TextView t, int pos) {
+        animateIcon(t, pos, 1.025f);
         android.graphics.drawable.LayerDrawable bg =
             new android.graphics.drawable.LayerDrawable(
                 new Drawable[]{cLightBg(pos, 18)});
@@ -524,6 +567,7 @@ public class MainActivity extends Activity {
                 t.setTextColor(0xFF3B174F);
                 t.setTypeface(appFont(true));
                 t.setPadding(dp(16), dp(12), dp(16), dp(12));
+                animateIcon(t, pos, 1.03f);
                 return t;
             }
             @Override public View getDropDownView(int pos, View convert,
@@ -536,6 +580,7 @@ public class MainActivity extends Activity {
         };
     }
     private void styleButton(Button b, int pos) {
+        animateIcon(b, pos, 1.05f);
         b.setBackground(cLightBg(pos, 16));
         b.setTextColor(0xFF3B174F);
         b.setTypeface(appFont(true));
@@ -705,40 +750,6 @@ public class MainActivity extends Activity {
         transferBtn.setContentDescription(
             "File Transfer. Opens Dexter Drop Transfer.");
         bottom.addView(transferBtn, weight());
-        // CSS-style gentle pulse so the new button catches the eye;
-        // scale only, so layout and neighbours never move.
-        android.animation.ObjectAnimator pulse =
-            android.animation.ObjectAnimator.ofFloat(
-                transferBtn, "scaleX", 1f, 1.14f);
-        pulse.setDuration(900);
-        pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-        pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        android.animation.ObjectAnimator pulseY =
-            android.animation.ObjectAnimator.ofFloat(
-                transferBtn, "scaleY", 1f, 1.14f);
-        pulseY.setDuration(900);
-        pulseY.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-        pulseY.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        boolean reducedMotion = android.provider.Settings.Global.getFloat(
-            getContentResolver(),
-            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f;
-        if (!reducedMotion) {
-            pulse.start(); pulseY.start();
-            android.animation.ObjectAnimator glow =
-                android.animation.ObjectAnimator.ofFloat(
-                    transferBtn, "alpha", 0.75f, 1f);
-            glow.setDuration(700);
-            glow.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-            glow.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-            glow.start();
-            android.animation.ObjectAnimator floatY =
-                android.animation.ObjectAnimator.ofFloat(
-                    transferBtn, "translationY", -dp(2), dp(2));
-            floatY.setDuration(900);
-            floatY.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-            floatY.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-            floatY.start();
-        }
         bottom.addView(navBtn("＋", "New tab", 4, v -> newTab(HOME)), weight());
         bottomWrap.addView(bottom, new FrameLayout.LayoutParams(-1, dp(60)));
         root.addView(bottomWrap);
@@ -841,6 +852,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
         lp.leftMargin = dp(5);
         b.setLayoutParams(lp);
+        animateIcon(b, pos, 1.12f);
         return b;
     }
 
@@ -857,6 +869,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
         lp.leftMargin = dp(5);
         b.setLayoutParams(lp);
+        animateIcon(b, 3, 1.12f);
         return b;
     }
 
@@ -877,6 +890,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(76), dp(38));
         lp.leftMargin = dp(5);
         b.setLayoutParams(lp);
+        animateIcon(b, 2, 1.07f);
         return b;
     }
 
@@ -967,6 +981,7 @@ public class MainActivity extends Activity {
                         icon.setText("bookmarks".equals(item[2]) ? "\\u2605" : "\\uD83D\\uDD53");
                         if (host != null && !host.isEmpty()) loadFavicon(host, this);
                     }
+                    animateIcon(icon, pos, 1.14f);
                     row.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(34)));
                     LinearLayout texts = new LinearLayout(MainActivity.this);
                     texts.setOrientation(LinearLayout.VERTICAL);
@@ -998,6 +1013,7 @@ public class MainActivity extends Activity {
                         suggestProgrammatic = false;
                         updateSuggestions();
                     });
+                    animateIcon(arrow, pos + 3, 1.14f);
                     row.addView(arrow, new LinearLayout.LayoutParams(dp(44), dp(44)));
                     row.setOnClickListener(v -> {
                         hideSuggestions();
@@ -1056,6 +1072,7 @@ public class MainActivity extends Activity {
         b.setPadding(0, dp(3), 0, dp(3));
         b.setBackground(cLightBg(pos, 18));
         b.setTextColor(0xFF3B174F);
+        animateIcon(b, pos, 1.08f);
         return b;
     }
 
@@ -1519,6 +1536,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams ip =
                 new LinearLayout.LayoutParams(dp(26), dp(26));
             ip.rightMargin = dp(10);
+            animateIcon(icon, 1, 1.14f);
             row.addView(icon, ip);
             TextView t = new TextView(this);
             t.setText(msg);
@@ -1909,6 +1927,23 @@ public class MainActivity extends Activity {
             .append(".news-msg{background:").append(card)
             .append(";border:1px solid rgba(255,255,255,.7);border-radius:18px;")
             .append("padding:18px 16px;text-align:center;font-size:14px;color:").append(muted).append("}")
+            .append("@keyframes dexPulse{0%{transform:scale(1) translateY(2px);opacity:.82}")
+            .append("100%{transform:scale(1.1) translateY(-3px);opacity:1}}")
+            .append("@keyframes dexFloat{0%{transform:translateY(3px) scale(1)}")
+            .append("100%{transform:translateY(-4px) scale(1.04)}}")
+            .append(".i{animation:dexPulse 1.15s ease-in-out infinite alternate}")
+            .append(".g a:nth-child(2) .i{animation-delay:.14s}")
+            .append(".g a:nth-child(3) .i{animation-delay:.28s}")
+            .append(".g a:nth-child(4) .i{animation-delay:.42s}")
+            .append(".g a:nth-child(5) .i{animation-delay:.56s}")
+            .append(".g a:nth-child(6) .i{animation-delay:.7s}")
+            .append(".g a:nth-child(7) .i{animation-delay:.84s}")
+            .append(".g a:nth-child(8) .i{animation-delay:.98s}")
+            .append(".g a:nth-child(9) .i{animation-delay:1.12s}")
+            .append(".logoWrap{animation:dexFloat 1.6s ease-in-out infinite alternate}")
+            .append(".profile{animation:dexFloat 1.9s ease-in-out infinite alternate}")
+            .append(".news-msg button{animation:dexPulse 1.2s ease-in-out infinite alternate}")
+            .append("@media (prefers-reduced-motion:reduce){.i,.logoWrap,.profile,.news-msg button{animation:none}}")
             .append(".news-msg button{margin-top:10px;border:1px solid rgba(255,255,255,.7);border-radius:999px;cursor:pointer;")
             .append("padding:8px 22px;font-size:14px;font-weight:bold;color:#3B174F;")
             .append("background:#C8E6C9}")
@@ -2896,6 +2931,7 @@ public class MainActivity extends Activity {
         enable.setTypeface(appFont(true));
         enable.setPadding(dp(16), dp(12), dp(16), dp(12));
         enable.setChecked(prefs.getBoolean("proxy_enabled", false));
+        animateIcon(enable, 0, 1.03f);
         box.addView(enable);
 
 

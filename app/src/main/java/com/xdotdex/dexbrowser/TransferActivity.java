@@ -36,6 +36,42 @@ public class TransferActivity extends Activity {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
     }
 
+
+    // CSS-style pulse/glow/float for header buttons (Back/Close),
+    // same as MainActivity: transform/alpha only, layout never
+    // moves, reduced-motion respected.
+    private void animateBtn(View v, int pos) {
+        boolean reducedMotion = android.provider.Settings.Global.getFloat(
+            getContentResolver(),
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f;
+        if (reducedMotion) return;
+        long delay = pos * 160L;
+        for (String prop : new String[]{"scaleX", "scaleY"}) {
+            android.animation.ObjectAnimator a =
+                android.animation.ObjectAnimator.ofFloat(v, prop, 1f, 1.08f);
+            a.setDuration(1100);
+            a.setStartDelay(delay);
+            a.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            a.start();
+        }
+        android.animation.ObjectAnimator glow =
+            android.animation.ObjectAnimator.ofFloat(v, "alpha", 0.78f, 1f);
+        glow.setDuration(850);
+        glow.setStartDelay(delay);
+        glow.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        glow.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        glow.start();
+        android.animation.ObjectAnimator floatY =
+            android.animation.ObjectAnimator.ofFloat(
+                v, "translationY", -dp(2), dp(2));
+        floatY.setDuration(1100);
+        floatY.setStartDelay(delay);
+        floatY.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        floatY.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        floatY.start();
+    }
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         LinearLayout root = new LinearLayout(this);
@@ -56,6 +92,7 @@ public class TransferActivity extends Activity {
         back.setMinHeight(dp(56));
         back.setPadding(dp(16), dp(14), dp(16), dp(14));
         back.setOnClickListener(v -> moveTaskToBack(false));
+        animateBtn(back, 0);
         header.addView(back);
 
         // CSS-style animated icon: float + glow pulse (scale/alpha
@@ -115,6 +152,7 @@ public class TransferActivity extends Activity {
             startService(stop);
             finish();
         });
+        animateBtn(close, 2);
         header.addView(close);
         root.addView(header);
 
@@ -126,7 +164,7 @@ public class TransferActivity extends Activity {
         s.setAllowContentAccess(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         // So the other device sees "Phone · Android · DexBrowser".
-        s.setUserAgentString(s.getUserAgentString() + " DexBrowser/2.0.8");
+        s.setUserAgentString(s.getUserAgentString() + " DexBrowser/2.0.9");
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView w,
