@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "dex://home";
     // Keep in sync with versionName in app/build.gradle and the GitHub
     // release tag (e.g. versionName "1.0" <-> APP_VERSION "v1.0").
-    private static final String APP_VERSION = "v2.0.6";
+    private static final String APP_VERSION = "v2.0.7";
     // Frog-drive looping animation for the homepage logo area. Hosted
     // externally (low-quality 240px, ~195 KB) and streamed/looped by the
     // homepage <video> element, so it is NOT embedded in the APK and the
@@ -2008,19 +2008,9 @@ public class MainActivity extends Activity {
                 new ByteArrayInputStream(sb.toString().getBytes()));
     }
 
-    // File Transfer: reuse the existing transfer tab if one is open
-    // (no reload, so a running transfer keeps going in background),
-    // otherwise open it in a fresh tab.
+    // File Transfer: native in-app screen, never a website tab.
     private void openTransfer() {
-        String url = "https://dexterbots.eu.cc/transfer/";
-        for (int i = 0; i < tabs.size(); i++) {
-            String u = tabs.get(i).getUrl();
-            if (u != null && u.startsWith(url)) {
-                if (i != current) { current = i; showCurrent(); }
-                return;
-            }
-        }
-        newTab(url);
+        startActivity(new android.content.Intent(this, TransferActivity.class));
     }
 
     private void newTab(String url) {

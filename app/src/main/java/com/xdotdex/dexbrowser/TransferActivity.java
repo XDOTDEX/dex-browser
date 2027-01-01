@@ -1,0 +1,148 @@
+package com.xdotdex.dexbrowser;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * Native in-app Transfer screen. The Transfer button opens THIS screen,
+ * not a browser tab / website page: no address bar, no tab, native
+ * header with Back + Close. Inside it runs the existing Dexter Drop
+ * Transfer system (own signal/TURN, device code, peer connect,
+ * same-WiFi list, live clipboard, file send/receive with progress),
+ * so it stays fully compatible with the web side. A foreground
+ * service keeps the transfer alive when the app is backgrounded.
+ */
+public class TransferActivity extends Activity {
+    private WebView web;
+    private ValueCallback<Uri[]> fileCallback;
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF0B1026);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(8), dp(8), dp(8), dp(8));
+        header.setBackgroundColor(0xFF141B3D);
+
+        Button back = new Button(this);
+        back.setText("‹ Back");
+        back.setTextColor(Color.WHITE);
+        back.setBackgroundColor(Color.TRANSPARENT);
+        back.setOnClickListener(v -> moveTaskToBack(false));
+        header.addView(back);
+
+        TextView title = new TextView(this);
+        title.setText("⇅  File Transfer");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(18);
+        title.setGravity(Gravity.CENTER);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+
+        Button close = new Button(this);
+        close.setText("Close");
+        close.setTextColor(0xFFFF8A80);
+        close.setBackgroundColor(Color.TRANSPARENT);
+        close.setOnClickListener(v -> {
+            Intent stop = new Intent(this, TransferService.class);
+            stop.setAction(TransferService.ACTION_STOP);
+            startService(stop);
+            finish();
+        });
+        header.addView(close);
+        root.addView(header);
+
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(true);
+        s.setAllowContentAccess(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        web.setWebViewClient(new WebViewClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView w,
+                    ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = cb;
+                try {
+                    startActivityForResult(params.createIntent(), 77);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
+
+        // Background-safe: foreground service + notification while open.
+        Intent svc = new Intent(this, TransferService.class);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
+        else startService(svc);
+
+        if (saved == null) web.loadUrl("https://dexterbots.eu.cc/transfer/");
+        else web.restoreState(saved);
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == 77 && fileCallback != null) {
+            Uri[] uris = null;
+            if (res == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int n = data.getClipData().getItemCount();
+                    uris = new Uri[n];
+                    for (int i = 0; i < n; i++)
+                        uris[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    uris = new Uri[]{data.getData()};
+                }
+            }
+            fileCallback.onReceiveValue(uris);
+            fileCallback = null;
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (web != null) web.saveState(out);
+    }
+
+    @Override public void onBackPressed() {
+        // Keep transfer running: go back to browser, don't kill screen.
+        moveTaskToBack(false);
+    }
+
+    @Override protected void onDestroy() {
+        if (web != null) {
+            ViewGroup p = (ViewGroup) web.getParent();
+            if (p != null) p.removeView(web);
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
+    }
+}
